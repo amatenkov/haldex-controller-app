@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F111A"
@@ -81,7 +80,7 @@
                 android:textSize="16sp" />
         </LinearLayout>
 
-        <!-- Контейнер свайпа (карусель экранов) -->
+        <!-- Контейнер свайпа -->
         <FrameLayout
             android:id="@+id/carouselContainer"
             android:layout_width="match_parent"
@@ -90,7 +89,6 @@
             android:background="#1B1E2E"
             android:padding="8dp">
 
-            <!-- Экран 0: График тока (Canvas) -->
             <com.haldex.controller.GraphView
                 android:id="@+id/graphView"
                 android:layout_width="match_parent"
@@ -183,7 +181,7 @@
                 <TextView android:id="@+id/tvCanSpeed" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Скорость: 0 км/ч" android:textColor="#FFFFFF" android:textSize="15sp" />
                 <TextView android:id="@+id/tvCanRpm" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Обороты: 0 RPM" android:textColor="#FFFFFF" android:textSize="15sp" />
                 <TextView android:id="@+id/tvCanGas" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Педаль газа: 0%" android:textColor="#FFFFFF" android:textSize="15sp" />
-                <TextView android:id="@+id/tvCanSteer" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Угол руля: 0.0°" android:textColor="#FFFFFF" android:textSize="15sp" />
+                <TextView android:id="@+id/tvCanSteer" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Масло ДВС: 0 °C" android:textColor="#FFFFFF" android:textSize="15sp" />
                 <TextView android:id="@+id/tvCanBrake" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Педаль тормоза: ОТПУЩЕН" android:textColor="#00E676" android:textSize="15sp" />
                 <TextView android:id="@+id/tvCanPwm" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="ШИМ клапана N373: 0 / 255" android:textColor="#00E5FF" android:textSize="15sp" />
             </LinearLayout>
@@ -198,7 +196,7 @@
 
                 <TextView android:id="@+id/tvDiagHydr" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Гидравлика: OK" android:textColor="#00E676" android:textSize="14sp" />
                 <TextView android:id="@+id/tvDiagCan" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="CAN-шина: ONLINE" android:textColor="#00E676" android:textSize="14sp" />
-                <TextView android:id="@+id/tvDiagOil" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Температура масла: 0 °C (R: 0)" android:textColor="#FFFFFF" android:textSize="14sp" />
+                <TextView android:id="@+id/tvDiagOil" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Масло Haldex: 0 °C (0 мВ)" android:textColor="#FFFFFF" android:textSize="14sp" />
                 <TextView android:id="@+id/tvDiagPump" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Насос V181: ВЫКЛ" android:textColor="#8A8D9F" android:textSize="14sp" />
                 <TextView android:id="@+id/tvDiagCut" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Отсечки безопасности: НЕТ" android:textColor="#FFFFFF" android:textSize="14sp" />
                 <TextView android:id="@+id/tvDiagCurrent" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="Ток соленоида: 0.00 А (Цель: 0.00 А)" android:textColor="#00E5FF" android:textSize="14sp" />
@@ -297,16 +295,35 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Насос -->
-        <Button
-            android:id="@+id/btnPump"
+        <!-- Насос и стендовый режим -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:backgroundTint="#1B1E2E"
-            android:text="НАСОС: ВЫКЛ"
-            android:textColor="#8A8D9F"
-            android:textStyle="bold" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPump"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_margin="3dp"
+                android:layout_weight="2"
+                android:backgroundTint="#1B1E2E"
+                android:text="НАСОС: ВЫКЛ"
+                android:textColor="#8A8D9F"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnBench"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_margin="3dp"
+                android:layout_weight="1"
+                android:backgroundTint="#252836"
+                android:text="СТЕНД"
+                android:textColor="#FFD600"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <!-- Аварийные кнопки -->
         <Button
