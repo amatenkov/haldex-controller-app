@@ -13,6 +13,7 @@ import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -39,6 +40,12 @@ import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val PREFS_NAME = "haldex_prefs"
+        private const val KEY_LAST_ADDR = "last_ble_addr"
+        private const val KEY_LAST_NAME = "last_ble_name"
+    }
+
     private val cccdUuid: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private val ffe1Uuid: UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
     private val nusServiceUuid: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
@@ -56,11 +63,14 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile
     private var isConnected = false
+    @Volatile
+    private var isConnecting = false
+    private var isUiVisible = false
+    private var manualDisconnect = false
 
     private val rxLock = Any()
     private val rxBuffer = StringBuilder()
 
-    // Очередь команд BLE (гарантирует доставку при подряд идущих отправках)
     private val writeLock = Any()
     private val writeQueue = ArrayDeque<ByteArray>()
     private var isWriting = false
@@ -77,6 +87,18 @@ class MainActivity : AppCompatActivity() {
         "4/5 ДИАГНОСТИКА",
         "5/5 НАСТРОЙКА AWD"
     )
+
+    private val autoReconnectRunnable = Runnable {
+        startAutoConnectScan()
+    }
+
+    private val connectTimeoutRunnable = Runnable {
+        if (isConnecting && !isConnected) {
+            isConnecting = false
+            disconnect(userInitiated = false)
+            scheduleAutoReconnect(2000L)
+        }
+    }
 
     private lateinit var tvStatus: TextView
     private lateinit var tvTitleView: TextView
@@ -179,6 +201,8 @@ class MainActivity : AppCompatActivity() {
         btnReset = findViewById(R.id.btnReset)
 
         findViewById<Button>(R.id.btnConnect).setOnClickListener {
+            manualDisconnect = false
+            cancelAutoReconnect()
             checkPermissionsAndShowDevicePicker()
         }
 
@@ -210,6 +234,20 @@ class MainActivity : AppCompatActivity() {
         btnBench.setOnClickListener { sendCommand("B") }
         btnKill.setOnClickListener { sendCommand("K") }
         btnReset.setOnClickListener { sendCommand("R") }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isUiVisible = true
+        if (!isConnected && !isConnecting && !manualDisconnect) {
+            scheduleAutoReconnect(300L)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        isUiVisible = false
+        cancelAutoReconnect()
     }
 
     private fun switchScreen(index: Int) {
@@ -250,18 +288,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkPermissionsAndShowDevicePicker() {
-        val permissions = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            permissions.add(android.Manifest.permission.BLUETOOTH_CONNECT)
-            permissions.add(android.Manifest.permission.BLUETOOTH_SCAN)
+    private fun requiredBlePermissions(): List<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            listOf(
+                android.Manifest.permission.BLUETOOTH_CONNECT,
+                android.Manifest.permission.BLUETOOTH_SCAN
+            )
         } else {
-            permissions.add(android.Manifest.permission.BLUETOOTH)
-            permissions.add(android.Manifest.permission.BLUETOOTH_ADMIN)
-            permissions.add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            listOf(
+                android.Manifest.permission.BLUETOOTH,
+                android.Manifest.permission.BLUETOOTH_ADMIN,
+                android.Manifest.permission.ACCESS_FINE_LOCATION
+            )
         }
+    }
 
-        val needed = permissions.filter {
+    private fun hasBlePermissions(): Boolean {
+        return requiredBlePermissions().all {
+            ActivityCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun checkPermissionsAndShowDevicePicker() {
+        val needed = requiredBlePermissions().filter {
             ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (needed.isNotEmpty()) {
@@ -280,6 +329,97 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // =============================================================
+    // АВТОПОДКЛЮЧЕНИЕ К ПОСЛЕДНЕМУ СОХРАНЁННОМУ МОДУЛЮ
+    // =============================================================
+    private fun scheduleAutoReconnect(delayMs: Long) {
+        if (!isUiVisible || manualDisconnect || isConnected || isConnecting) return
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastAddr = prefs.getString(KEY_LAST_ADDR, null) ?: return
+
+        val adapter = bluetoothAdapter
+        if (adapter == null || !adapter.isEnabled || !hasBlePermissions()) return
+
+        mainHandler.removeCallbacks(autoReconnectRunnable)
+        mainHandler.postDelayed(autoReconnectRunnable, delayMs)
+
+        val lastName = prefs.getString(KEY_LAST_NAME, lastAddr)
+        runOnUiThread {
+            if (!isConnected && !isConnecting) {
+                tvStatus.text = "Поиск $lastName..."
+                tvStatus.setTextColor(Color.parseColor("#FFD600"))
+            }
+        }
+    }
+
+    private fun cancelAutoReconnect() {
+        mainHandler.removeCallbacks(autoReconnectRunnable)
+        stopBleScan()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAutoConnectScan() {
+        if (!isUiVisible || manualDisconnect || isConnected || isConnecting) return
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled || !hasBlePermissions()) return
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastAddr = prefs.getString(KEY_LAST_ADDR, null) ?: return
+        val lastName = prefs.getString(KEY_LAST_NAME, lastAddr) ?: lastAddr
+
+        stopBleScan()
+        bleScanner = adapter.bluetoothLeScanner
+        if (bleScanner == null) return
+
+        var found = false
+        val scanCb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (found || isConnected || isConnecting || manualDisconnect) return
+                val dev = result.device ?: return
+                if (dev.address.equals(lastAddr, ignoreCase = true)) {
+                    found = true
+                    stopBleScan()
+                    runOnUiThread {
+                        connectToBleDevice(dev)
+                    }
+                }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                isScanning = false
+                activeScanCallback = null
+                scheduleAutoReconnect(4000L)
+            }
+        }
+
+        activeScanCallback = scanCb
+        isScanning = true
+        runOnUiThread {
+            if (!isConnected && !isConnecting) {
+                tvStatus.text = "Автопоиск $lastName..."
+                tvStatus.setTextColor(Color.parseColor("#FFD600"))
+            }
+        }
+
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+        bleScanner?.startScan(null, settings, scanCb)
+
+        // Скан идёт 3.5 сек, затем короткая пауза 1.5 сек и повтор, если авто ещё не заведено
+        mainHandler.postDelayed({
+            if (isScanning && activeScanCallback === scanCb) {
+                stopBleScan()
+                if (!isConnected && !isConnecting && !manualDisconnect && isUiVisible) {
+                    scheduleAutoReconnect(1500L)
+                }
+            }
+        }, 3500L)
+    }
+
+    // =============================================================
+    // РУЧНОЙ ВЫБОР УСТРОЙСТВА (КНОПКА "СВЯЗЬ")
+    // =============================================================
     @SuppressLint("MissingPermission")
     private fun showBleDeviceScannerDialog() {
         val adapter = bluetoothAdapter
@@ -293,7 +433,6 @@ class MainActivity : AppCompatActivity() {
         val displayItems = mutableListOf<String>()
         val listAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, displayItems)
 
-        // Сначала добавляем сопряжённые устройства (если есть)
         adapter.bondedDevices?.forEach { dev ->
             if (seenAddresses.add(dev.address)) {
                 foundDevices.add(dev)
@@ -301,17 +440,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val dialog = AlertDialog.Builder(this)
+        val builder = AlertDialog.Builder(this)
             .setTitle("Поиск BLE (Haldex_BT)...")
             .setAdapter(listAdapter) { _, which ->
                 stopBleScan()
                 connectToBleDevice(foundDevices[which])
             }
-            .setNegativeButton("Отмена") { _, _ -> stopBleScan() }
+            .setNegativeButton("Отмена") { _, _ ->
+                stopBleScan()
+                if (!isConnected && !isConnecting && !manualDisconnect) {
+                    scheduleAutoReconnect(1000L)
+                }
+            }
             .setOnDismissListener { stopBleScan() }
-            .create()
 
-        dialog.show()
+        if (isConnected || isConnecting) {
+            builder.setNeutralButton("Отключиться") { _, _ ->
+                stopBleScan()
+                disconnect(userInitiated = true)
+            }
+        }
+
+        builder.create().show()
 
         bleScanner = adapter.bluetoothLeScanner
         val scanCallback = object : ScanCallback() {
@@ -337,8 +487,11 @@ class MainActivity : AppCompatActivity() {
             .build()
         bleScanner?.startScan(null, settings, scanCallback)
 
-        // Останавливаем сканирование через 10 секунд для экономии батареи
-        mainHandler.postDelayed({ stopBleScan() }, 10_000L)
+        mainHandler.postDelayed({
+            if (isScanning && activeScanCallback === scanCallback) {
+                stopBleScan()
+            }
+        }, 10_000L)
     }
 
     @SuppressLint("MissingPermission")
@@ -354,14 +507,19 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun connectToBleDevice(device: BluetoothDevice) {
-        disconnect()
+        disconnect(userInitiated = false)
 
+        manualDisconnect = false
+        isConnecting = true
         synchronized(rxLock) { rxBuffer.setLength(0) }
         mainHandler.post { graphView.clear() }
 
         val devName = device.name ?: device.address
         tvStatus.text = "Подключение к $devName..."
         tvStatus.setTextColor(Color.parseColor("#FFD600"))
+
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
+        mainHandler.postDelayed(connectTimeoutRunnable, 8000L)
 
         bluetoothGatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
@@ -374,16 +532,20 @@ class MainActivity : AppCompatActivity() {
                     tvStatus.text = "ПОДКЛЮЧЕНО. Запрос MTU..."
                     tvStatus.setTextColor(Color.parseColor("#FFD600"))
                 }
-                // Шаг 1: обязательно запрашиваем MTU >= 256, чтобы не резалась строка $HDX!
                 if (!gatt.requestMtu(256)) {
                     gatt.discoverServices()
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                mainHandler.removeCallbacks(connectTimeoutRunnable)
+                val wasManual = manualDisconnect
+                disconnect(userInitiated = wasManual)
                 runOnUiThread {
-                    tvStatus.text = "Связь потеряна!"
+                    tvStatus.text = if (wasManual) "Отключено вручную" else "Связь потеряна!"
                     tvStatus.setTextColor(Color.parseColor("#FF1744"))
                 }
-                disconnect()
+                if (!wasManual) {
+                    scheduleAutoReconnect(2000L)
+                }
             }
         }
 
@@ -392,25 +554,26 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 tvStatus.text = "MTU=$mtu. Поиск каналов..."
             }
-            // Шаг 2: после согласования MTU ищем сервисы
             gatt.discoverServices()
         }
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                disconnect(userInitiated = false)
+                scheduleAutoReconnect(2000L)
+                return
+            }
 
             var notifyChar: BluetoothGattCharacteristic? = null
             var writeChar: BluetoothGattCharacteristic? = null
 
-            // Приоритет №1: точный поиск сервиса Nordic UART (Haldex_BT)
             val nusService = gatt.getService(nusServiceUuid)
             if (nusService != null) {
                 writeChar = nusService.getCharacteristic(nusRxUuid)
                 notifyChar = nusService.getCharacteristic(nusTxUuid)
             }
 
-            // Резервный поиск (например, HM-10 FFE1 или кастомный UART)
             if (notifyChar == null || writeChar == null) {
                 for (service in gatt.services) {
                     val sUuid = service.uuid.toString().lowercase()
@@ -453,6 +616,7 @@ class MainActivity : AppCompatActivity() {
                     tvStatus.text = "Ошибка: не найден UART канал"
                     tvStatus.setTextColor(Color.parseColor("#FF1744"))
                 }
+                disconnect(userInitiated = false)
             }
         }
 
@@ -483,12 +647,21 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun markReady(gatt: BluetoothGatt) {
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
+        isConnecting = false
         isConnected = true
+        manualDisconnect = false
+
+        val devName = gatt.device.name ?: "Haldex_BT"
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LAST_ADDR, gatt.device.address)
+            .putString(KEY_LAST_NAME, devName)
+            .apply()
+
         runOnUiThread {
-            tvStatus.text = "ГОТОВО: ${gatt.device.name ?: "BLE"}"
+            tvStatus.text = "ГОТОВО: $devName"
             tvStatus.setTextColor(Color.parseColor("#00E676"))
         }
-        // Гарантируем текстовый протокол $HDX при подключении
         sendCommand("T")
     }
 
@@ -520,7 +693,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun parseTelemetry(line: String) {
-        // Поддержка режима графика, если вдруг включён командой 'g'
         if (line.startsWith("Tgt_A:")) {
             try {
                 val parts = line.split(",")
@@ -679,9 +851,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun disconnect() {
+    private fun disconnect(userInitiated: Boolean) {
+        manualDisconnect = userInitiated
+        mainHandler.removeCallbacks(connectTimeoutRunnable)
         stopBleScan()
         isConnected = false
+        isConnecting = false
         writeCharacteristic = null
         synchronized(writeLock) {
             writeQueue.clear()
@@ -693,10 +868,18 @@ class MainActivity : AppCompatActivity() {
         try { bluetoothGatt?.disconnect() } catch (_: Exception) {}
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         bluetoothGatt = null
+
+        if (userInitiated) {
+            runOnUiThread {
+                tvStatus.text = "Отключено вручную"
+                tvStatus.setTextColor(Color.parseColor("#8A8D9F"))
+            }
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        disconnect()
+        mainHandler.removeCallbacksAndMessages(null)
+        disconnect(userInitiated = true)
     }
 }
