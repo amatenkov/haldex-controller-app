@@ -17,17 +17,20 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -39,6 +42,7 @@ import java.util.ArrayDeque
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -80,9 +84,9 @@ class MainActivity : AppCompatActivity() {
     private var isFaultBlocked = false
     private var currentMode = 0
     private var currentScreenIndex = 0
-    private val totalScreens = 6
+    private val totalScreens = 7
 
-    // Сниффер CAN (50 последних уникальных ID)
+    // Сниффер CAN
     data class CanEntry(val id: String, val dlc: Int, val hexData: String, val count: Long, val updatedAt: Long)
     private val canMap = LinkedHashMap<String, CanEntry>()
     private var snifferAutoRefresh = false
@@ -96,6 +100,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Настраиваемые параметры алгоритма
+    private var pSlipStart = 1.0f
+    private var pSlipFull = 3.0f
+    private var pGasStart = 45
+    private var pGasLaunch = 25
+    private var pOvertakeMs = 1200
+    private var pMinCurrentA = 0.40f
+    private var pMaxCurrentA = 1.35f
+    private var pMaxTempC = 105
+    private var pPumpTempMvOff = 0
+    private var paramsDirty = false
+
+    private val paramValueViews = mutableListOf<() -> Unit>()
+
     private val autoReconnectRunnable = Runnable { startAutoConnectScan() }
     private val connectTimeoutRunnable = Runnable {
         if (isConnecting && !isConnected) {
@@ -108,6 +126,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusDot: View
     private lateinit var tvStatus: TextView
     private lateinit var tvChipCan: TextView
+    private lateinit var tvChipLock: TextView
     private lateinit var tvChipTemp: TextView
     private lateinit var tvChipCurrent: TextView
 
@@ -120,6 +139,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageDiagnostic: View
     private lateinit var pageAwdSetup: View
     private lateinit var pageSniffer: View
+    private lateinit var pageSettings: View
 
     private lateinit var tvFl: TextView
     private lateinit var tvFr: TextView
@@ -150,6 +170,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSnifferAuto: MaterialButton
     private lateinit var snifferScroll: ScrollView
 
+    private lateinit var settingsScroll: ScrollView
+    private lateinit var paramsContainer: LinearLayout
+    private lateinit var btnParamsApply: MaterialButton
+
     private lateinit var btnEco: MaterialButton
     private lateinit var btnAuto: MaterialButton
     private lateinit var btnAwd: MaterialButton
@@ -172,6 +196,7 @@ class MainActivity : AppCompatActivity() {
         statusDot = findViewById(R.id.statusDot)
         tvStatus = findViewById(R.id.tvStatus)
         tvChipCan = findViewById(R.id.tvChipCan)
+        tvChipLock = findViewById(R.id.tvChipLock)
         tvChipTemp = findViewById(R.id.tvChipTemp)
         tvChipCurrent = findViewById(R.id.tvChipCurrent)
 
@@ -181,7 +206,8 @@ class MainActivity : AppCompatActivity() {
             findViewById(R.id.tabTelemetry),
             findViewById(R.id.tabDiag),
             findViewById(R.id.tabAwd),
-            findViewById(R.id.tabSniffer)
+            findViewById(R.id.tabSniffer),
+            findViewById(R.id.tabSettings)
         )
         tabButtons.forEachIndexed { idx, btn -> btn.setOnClickListener { switchScreen(idx) } }
 
@@ -192,6 +218,7 @@ class MainActivity : AppCompatActivity() {
         pageDiagnostic = findViewById(R.id.pageDiagnostic)
         pageAwdSetup = findViewById(R.id.pageAwdSetup)
         pageSniffer = findViewById(R.id.pageSniffer)
+        pageSettings = findViewById(R.id.pageSettings)
 
         tvFl = findViewById(R.id.tvFl)
         tvFr = findViewById(R.id.tvFr)
@@ -221,11 +248,39 @@ class MainActivity : AppCompatActivity() {
         tvSnifferList = findViewById(R.id.tvSnifferList)
         btnSnifferAuto = findViewById(R.id.btnSnifferAuto)
         snifferScroll = findViewById(R.id.snifferScroll)
-
-        // Чтобы внутренний скролл 50 пакетов не перехватывался внешним ScrollView
         snifferScroll.setOnTouchListener { v, _ ->
             v.parent.requestDisallowInterceptTouchEvent(true)
             false
+        }
+
+        settingsScroll = findViewById(R.id.settingsScroll)
+        paramsContainer = findViewById(R.id.paramsContainer)
+        btnParamsApply = findViewById(R.id.btnParamsApply)
+        settingsScroll.setOnTouchListener { v, _ ->
+            v.parent.requestDisallowInterceptTouchEvent(true)
+            false
+        }
+
+        buildSettingsRows()
+
+        btnParamsApply.setOnClickListener {
+            val cmd = String.format(
+                Locale.US,
+                "\$SET,%.1f,%.1f,%d,%d,%d,%.2f,%.2f,%d,%d*\n",
+                pSlipStart, pSlipFull, pGasStart, pGasLaunch, pOvertakeMs,
+                pMinCurrentA, pMaxCurrentA, pMaxTempC, pPumpTempMvOff
+            )
+            sendCommand(cmd)
+            paramsDirty = false
+            updateApplyButtonState()
+            Toast.makeText(this, "Параметры сохранены в контроллер!", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btnParamsDefault).setOnClickListener {
+            sendCommand("\$DEF*\n")
+            paramsDirty = false
+            updateApplyButtonState()
+            Toast.makeText(this, "Сброс параметров на стандартные", Toast.LENGTH_SHORT).show()
         }
 
         btnEco = findViewById(R.id.btnEco)
@@ -245,16 +300,12 @@ class MainActivity : AppCompatActivity() {
             checkPermissionsAndShowDevicePicker()
         }
 
-        findViewById<Button>(R.id.btnSnifferRefresh).setOnClickListener {
-            sendCommand("S")
-        }
+        findViewById<Button>(R.id.btnSnifferRefresh).setOnClickListener { sendCommand("S") }
         btnSnifferAuto.setOnClickListener {
             snifferAutoRefresh = !snifferAutoRefresh
             updateSnifferAutoButton()
             mainHandler.removeCallbacks(snifferAutoRunnable)
-            if (snifferAutoRefresh) {
-                mainHandler.post(snifferAutoRunnable)
-            }
+            if (snifferAutoRefresh) mainHandler.post(snifferAutoRunnable)
         }
         findViewById<Button>(R.id.btnSnifferClear).setOnClickListener {
             canMap.clear()
@@ -288,7 +339,6 @@ class MainActivity : AppCompatActivity() {
         btnReadOnly.setOnClickListener { sendCommand("C") }
         btnReset.setOnClickListener { sendCommand("R") }
 
-        // Безопасный KILL: срабатывает только по удержанию
         btnKill.setOnClickListener {
             Toast.makeText(this, "Удерживайте кнопку для EMERGENCY KILL!", Toast.LENGTH_SHORT).show()
         }
@@ -296,6 +346,155 @@ class MainActivity : AppCompatActivity() {
             sendCommand("K")
             Toast.makeText(this, "EMERGENCY KILL активирован!", Toast.LENGTH_SHORT).show()
             true
+        }
+    }
+
+    // =============================================================
+    // ГЕНЕРАТОР СТРОК ВЛАДКИ "НАСТР."
+    // =============================================================
+    private fun buildSettingsRows() {
+        paramsContainer.removeAllViews()
+        paramValueViews.clear()
+
+        addStepperRow("Старт букса (AUTO/AWD)", "Разница осей начала зажима",
+            valueProvider = { String.format(Locale.US, "%.1f км/ч", pSlipStart) },
+            onStep = { dir ->
+                pSlipStart = (((pSlipStart + dir * 0.1f) * 10f).roundToInt() / 10f).coerceIn(0.3f, 3.0f)
+                if (pSlipFull < pSlipStart + 0.5f) pSlipFull = (pSlipStart + 0.5f).coerceAtMost(6.0f)
+            }
+        )
+        addStepperRow("Полный букс (100%)", "Разница осей на 100% зажима",
+            valueProvider = { String.format(Locale.US, "%.1f км/ч", pSlipFull) },
+            onStep = { dir ->
+                pSlipFull = (((pSlipFull + dir * 0.2f) * 10f).roundToInt() / 10f).coerceIn(pSlipStart + 0.5f, 6.0f)
+            }
+        )
+        addStepperRow("Порог газа (на ходу)", "Преднатяг при скорости ≥ 20 км/ч",
+            valueProvider = { "$pGasStart%" },
+            onStep = { dir -> pGasStart = (pGasStart + dir * 5).coerceIn(15, 85) }
+        )
+        addStepperRow("Порог газа (старт)", "Преднатяг при скорости < 20 км/ч",
+            valueProvider = { "$pGasLaunch%" },
+            onStep = { dir -> pGasLaunch = (pGasLaunch + dir * 5).coerceIn(10, 60) }
+        )
+        addStepperRow("Удержание обгона", "Таймер резкого нажатия (0 = выкл)",
+            valueProvider = { "$pOvertakeMs мс" },
+            onStep = { dir -> pOvertakeMs = (pOvertakeMs + dir * 100).coerceIn(0, 3000) }
+        )
+        addStepperRow("Мин. ток (точка касания)", "Начальный ток соленоида N373",
+            valueProvider = { String.format(Locale.US, "%.2f А", pMinCurrentA) },
+            onStep = { dir ->
+                pMinCurrentA = (((pMinCurrentA + dir * 0.05f) * 100f).roundToInt() / 100f).coerceIn(0.15f, 0.65f)
+                if (pMaxCurrentA < pMinCurrentA + 0.20f) pMaxCurrentA = (pMinCurrentA + 0.20f).coerceAtMost(1.60f)
+            }
+        )
+        addStepperRow("Макс. ток (100%)", "Предельный ток соленоида N373",
+            valueProvider = { String.format(Locale.US, "%.2f А", pMaxCurrentA) },
+            onStep = { dir ->
+                pMaxCurrentA = (((pMaxCurrentA + dir * 0.05f) * 100f).roundToInt() / 100f).coerceIn(pMinCurrentA + 0.20f, 1.60f)
+            }
+        )
+        addStepperRow("Отсечка перегрева", "Макс. температура масла Haldex",
+            valueProvider = { "$pMaxTempC °C" },
+            onStep = { dir -> pMaxTempC = (pMaxTempC + dir * 5).coerceIn(85, 125) }
+        )
+        addStepperRow("Сдвиг G437 от насоса", "Компенсация общей массы T8c Пин 2",
+            valueProvider = { "$pPumpTempMvOff мВ" },
+            onStep = { dir -> pPumpTempMvOff = (pPumpTempMvOff + dir * 10).coerceIn(-300, 400) }
+        )
+    }
+
+    private fun addStepperRow(
+        title: String,
+        subtitle: String,
+        valueProvider: () -> String,
+        onStep: (Int) -> Unit
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#1B2230"))
+            setPadding(16, 10, 12, 10)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(0, 0, 0, 8)
+            layoutParams = lp
+        }
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvTitle = TextView(this).apply {
+            text = title
+            setTextColor(Color.parseColor("#F1F5F9"))
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+        }
+        val tvSub = TextView(this).apply {
+            text = subtitle
+            setTextColor(Color.parseColor("#7D889E"))
+            textSize = 10.5f
+        }
+        textCol.addView(tvTitle)
+        textCol.addView(tvSub)
+
+        val tvVal = TextView(this).apply {
+            text = valueProvider()
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            minWidth = 135
+        }
+
+        fun makeStepBtn(label: String, dir: Int): MaterialButton {
+            return MaterialButton(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#F1F5F9"))
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#232B3B"))
+                cornerRadius = 12
+                insetTop = 0
+                insetBottom = 0
+                minWidth = 0
+                minimumWidth = 0
+                textSize = 14f
+                setPadding(22, 0, 22, 0)
+                layoutParams = LinearLayout.LayoutParams(82, 74)
+                setOnClickListener {
+                    onStep(dir)
+                    refreshAllParamViews()
+                    paramsDirty = true
+                    updateApplyButtonState()
+                }
+            }
+        }
+
+        val btnDec = makeStepBtn("−", -1)
+        val btnInc = makeStepBtn("+", +1)
+
+        row.addView(textCol)
+        row.addView(btnDec)
+        row.addView(tvVal)
+        row.addView(btnInc)
+        paramsContainer.addView(row)
+
+        paramValueViews.add { tvVal.text = valueProvider() }
+    }
+
+    private fun refreshAllParamViews() {
+        paramValueViews.forEach { it.invoke() }
+    }
+
+    private fun updateApplyButtonState() {
+        if (paramsDirty) {
+            btnParamsApply.text = "Сохранить в блок *"
+            btnParamsApply.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
+        } else {
+            btnParamsApply.text = "Сохранить в блок"
+            btnParamsApply.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
         }
     }
 
@@ -331,6 +530,7 @@ class MainActivity : AppCompatActivity() {
         pageDiagnostic.visibility = if (index == 3) View.VISIBLE else View.GONE
         pageAwdSetup.visibility = if (index == 4) View.VISIBLE else View.GONE
         pageSniffer.visibility = if (index == 5) View.VISIBLE else View.GONE
+        pageSettings.visibility = if (index == 6) View.VISIBLE else View.GONE
 
         mainHandler.removeCallbacks(snifferAutoRunnable)
         if (index == 5 && isConnected) {
@@ -338,6 +538,9 @@ class MainActivity : AppCompatActivity() {
             if (snifferAutoRefresh) {
                 mainHandler.postDelayed(snifferAutoRunnable, 1500L)
             }
+        }
+        if (index == 6 && isConnected && !paramsDirty) {
+            sendCommand("?", silent = true)
         }
     }
 
@@ -416,9 +619,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // =============================================================
-    // АВТОПОДКЛЮЧЕНИЕ К ПОСЛЕДНЕМУ СОХРАНЁННОМУ МОДУЛЮ
-    // =============================================================
     private fun scheduleAutoReconnect(delayMs: Long) {
         if (!isUiVisible || manualDisconnect || isConnected || isConnecting) return
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -498,9 +698,6 @@ class MainActivity : AppCompatActivity() {
         }, 3500L)
     }
 
-    // =============================================================
-    // РУЧНОЙ ВЫБОР УСТРОЙСТВА (КНОПКА "BLE")
-    // =============================================================
     @SuppressLint("MissingPermission")
     private fun showBleDeviceScannerDialog() {
         val adapter = bluetoothAdapter
@@ -761,7 +958,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun parseTelemetry(line: String) {
-        // 1. Настройки контроллера ($CFG,canReadOnly,benchMode,awdCustomLock*)
+        // 0. Синхронизация параметров алгоритма ($PAR,...)
+        if (line.startsWith("\$PAR,") && line.endsWith("*")) {
+            val d = line.removePrefix("\$PAR,").removeSuffix("*").split(",")
+            if (d.size >= 9) {
+                runOnUiThread {
+                    try {
+                        pSlipStart = d[0].toFloat()
+                        pSlipFull = d[1].toFloat()
+                        pGasStart = d[2].toInt()
+                        pGasLaunch = d[3].toInt()
+                        pOvertakeMs = d[4].toInt()
+                        pMinCurrentA = d[5].toFloat()
+                        pMaxCurrentA = d[6].toFloat()
+                        pMaxTempC = d[7].toInt()
+                        pPumpTempMvOff = d[8].toInt()
+                        paramsDirty = false
+                        refreshAllParamViews()
+                        updateApplyButtonState()
+                    } catch (_: Exception) {}
+                }
+            }
+            return
+        }
+
+        // 1. Настройки контроллера ($CFG,...)
         if (line.startsWith("\$CFG,") && line.endsWith("*")) {
             val d = line.removePrefix("\$CFG,").removeSuffix("*").split(",")
             if (d.size >= 3) {
@@ -793,18 +1014,14 @@ class MainActivity : AppCompatActivity() {
                             btnBench.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#141923"))
                         }
 
-                        if (currentMode == 2) {
-                            btnAwd.text = "AWD $customLock%"
-                        } else {
-                            btnAwd.text = "AWD"
-                        }
+                        btnAwd.text = if (currentMode == 2) "AWD $customLock%" else "AWD"
                     } catch (_: Exception) {}
                 }
             }
             return
         }
 
-        // 2. Пакет CAN-сниффера ($CAN,HEX_ID,DLC,HEX_DATA,CNT*)
+        // 2. Пакет CAN-сниффера ($CAN,...)
         if (line == "\$CAN_EMPTY*") {
             runOnUiThread {
                 canMap.clear()
@@ -833,7 +1050,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // 3. График (если включён 'g')
+        // 3. График
         if (line.startsWith("Tgt_A:")) {
             try {
                 val parts = line.split(",")
@@ -861,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
                 val engineRPM = d[7].toInt()
                 val pedalPercent = d[8].toInt()
                 val slipDiff = d[9].toFloat()
-                val engineOilTempC = d[10].toFloat()
+                val engineTempC = d[10].toFloat()
                 val isBraking = d[11].toInt() == 1
                 val isPumpActive = d[12].toInt() == 1
 
@@ -877,12 +1094,25 @@ class MainActivity : AppCompatActivity() {
 
                 isFaultBlocked = (emergencyCut || hydrFault)
 
-                // Верхние чипы
+                // Верхние 4 чипа
                 tvChipCan.text = if (canOnline) "CAN: OK" else "CAN: OFF"
                 tvChipCan.setTextColor(Color.parseColor(if (canOnline) "#22C55E" else "#EF4444"))
-                tvChipTemp.text = "Масло: $currentTempC °C"
-                tvChipTemp.setTextColor(Color.parseColor(if (currentTempC > 95) "#EF4444" else "#CBD5E1"))
-                tvChipCurrent.text = String.format(Locale.US, "Ток: %.2f А", measuredCurrentA)
+
+                tvChipLock.text = "Сжат: $targetLock%"
+                tvChipLock.setTextColor(
+                    Color.parseColor(
+                        when {
+                            targetLock > 60 -> "#F59E0B"
+                            targetLock > 0 -> "#38BDF8"
+                            else -> "#94A3B8"
+                        }
+                    )
+                )
+
+                tvChipTemp.text = "Масло: ${currentTempC}°"
+                tvChipTemp.setTextColor(Color.parseColor(if (currentTempC > pMaxTempC - 10) "#EF4444" else "#CBD5E1"))
+
+                tvChipCurrent.text = String.format(Locale.US, "Ток: %.2fА", measuredCurrentA)
 
                 graphView.addPoints(targetCurrentA, measuredCurrentA)
 
@@ -891,12 +1121,12 @@ class MainActivity : AppCompatActivity() {
                 tvRl.text = String.format(Locale.US, "%.1f км/ч", rlSpeed)
                 tvRr.text = String.format(Locale.US, "%.1f км/ч", rrSpeed)
                 tvWheelSlip.text = String.format(Locale.US, "РАЗНИЦА ОСЕЙ: %+.1f км/ч", slipDiff)
-                tvWheelSlip.setTextColor(Color.parseColor(if (abs(slipDiff) > 0.8f) "#F59E0B" else "#22C55E"))
+                tvWheelSlip.setTextColor(Color.parseColor(if (abs(slipDiff) > pSlipStart) "#F59E0B" else "#22C55E"))
 
                 tvCanSpeed.text = "$vehicleSpeed км/ч"
                 tvCanRpm.text = "$engineRPM RPM"
                 tvCanGas.text = "$pedalPercent%"
-                tvCanSteer.text = String.format(Locale.US, "%.0f °C", engineOilTempC)
+                tvCanSteer.text = String.format(Locale.US, "%.0f °C", engineTempC)
                 tvCanBrake.text = if (isBraking) "НАЖАТ" else "ОТПУЩЕН"
                 tvCanBrake.setTextColor(Color.parseColor(if (isBraking) "#EF4444" else "#22C55E"))
                 tvCanPwm.text = "$currentPWM / 255"

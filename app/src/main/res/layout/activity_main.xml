@@ -70,7 +70,7 @@
                         app:cornerRadius="10dp" />
                 </LinearLayout>
 
-                <!-- Всегда видимые 3 главных чипа -->
+                <!-- 4 главных чипа в верхней строке -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -81,10 +81,12 @@
                         android:id="@+id/tvChipCan"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="0.85"
                         android:background="#1B2230"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:paddingVertical="5dp"
                         android:text="CAN: OFF"
                         android:textColor="#EF4444"
@@ -92,16 +94,34 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvChipLock"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.0"
+                        android:background="#1B2230"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingVertical="5dp"
+                        android:text="Сжат: 0%"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
                         android:id="@+id/tvChipTemp"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.05"
                         android:background="#1B2230"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:paddingVertical="5dp"
-                        android:text="Масло: -- °C"
-                        android:textColor="#94A3B8"
+                        android:text="Масло: --°"
+                        android:textColor="#CBD5E1"
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
@@ -109,11 +129,13 @@
                         android:id="@+id/tvChipCurrent"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_weight="1.05"
                         android:background="#1B2230"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:paddingVertical="5dp"
-                        android:text="Ток: 0.00 А"
+                        android:text="Ток: 0.00А"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -121,7 +143,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Вкладки-табы (вместо стрелок) -->
+        <!-- Вкладки-табы -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -207,11 +229,25 @@
                     android:id="@+id/tabSniffer"
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
-                    android:text="Пакеты (50)"
+                    android:text="Пакеты"
+                    android:textAllCaps="false"
+                    android:textSize="12sp"
+                    app:cornerRadius="17dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/tabSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Настр."
                     android:textAllCaps="false"
                     android:textSize="12sp"
                     app:cornerRadius="17dp" />
@@ -221,7 +257,7 @@
         <!-- Основная карточка контента -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
-            android:layout_height="265dp"
+            android:layout_height="275dp"
             android:layout_marginTop="8dp"
             app:cardBackgroundColor="#141923"
             app:cardCornerRadius="16dp"
@@ -320,7 +356,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 2: CAN Телеметрия (плитки 2x3) -->
+                <!-- 2: CAN Телеметрия -->
                 <LinearLayout
                     android:id="@+id/pageTelemetry"
                     android:layout_width="match_parent"
@@ -346,7 +382,7 @@
                             <TextView android:id="@+id/tvCanGas" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0%" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
                         </LinearLayout>
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="МАСЛО ДВС" android:textColor="#7D889E" android:textSize="10sp" />
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ТЕМП. ДВС" android:textColor="#7D889E" android:textSize="10sp" />
                             <TextView android:id="@+id/tvCanSteer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 °C" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -395,7 +431,7 @@
                     <TextView android:id="@+id/tvAwdAmps" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Цель: 0.00 А" android:textColor="#38BDF8" android:textSize="15sp" />
                 </LinearLayout>
 
-                <!-- 5: Сниффер 50 уникальных CAN ID -->
+                <!-- 5: Сниффер CAN -->
                 <LinearLayout
                     android:id="@+id/pageSniffer"
                     android:layout_width="match_parent"
@@ -487,6 +523,66 @@
                             android:textSize="11sp" />
                     </ScrollView>
                 </LinearLayout>
+
+                <!-- 6: Настройки параметров алгоритма -->
+                <LinearLayout
+                    android:id="@+id/pageSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <ScrollView
+                        android:id="@+id/settingsScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1">
+
+                        <LinearLayout
+                            android:id="@+id/paramsContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                    </ScrollView>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnParamsApply"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1.5"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="Сохранить в блок"
+                            android:textAllCaps="false"
+                            android:textColor="#0B0E14"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#22C55E"
+                            app:cornerRadius="8dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnParamsDefault"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="По умолч."
+                            android:textAllCaps="false"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp"
+                            app:backgroundTint="#1B2230"
+                            app:cornerRadius="8dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -652,7 +748,7 @@
                 app:strokeWidth="1dp" />
         </LinearLayout>
 
-        <!-- Сброс и Безопасный KILL (по удержанию) -->
+        <!-- Сброс и Безопасный KILL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
