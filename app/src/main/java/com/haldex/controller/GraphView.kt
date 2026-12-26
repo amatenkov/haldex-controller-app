@@ -4,10 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import java.util.Locale
@@ -16,7 +14,7 @@ class GraphView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val maxPoints = 100
+    private val maxPoints = 120
     private val maxAmps = 1.6f
     private val targetHistory = FloatArray(maxPoints)
     private val actualHistory = FloatArray(maxPoints)
@@ -25,57 +23,48 @@ class GraphView @JvmOverloads constructor(
     private var lastAct = 0f
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#232B3B")
-        strokeWidth = 2f
+        color = Color.parseColor("#232934")
+        strokeWidth = 1.5f
         style = Paint.Style.STROKE
-        pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
+        pathEffect = DashPathEffect(floatArrayOf(6f, 6f), 0f)
     }
 
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#7D889E")
-        textSize = 26f
+    private val axisTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#6E7787")
+        textSize = 24f
+        typeface = android.graphics.Typeface.MONOSPACE
     }
 
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F1F5F9")
-        textSize = 28f
+        color = Color.parseColor("#E5E9F0")
+        textSize = 26f
+        typeface = android.graphics.Typeface.MONOSPACE
         isFakeBoldText = true
     }
 
     private val targetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#38BDF8")
-        strokeWidth = 4f
+        strokeWidth = 3f
         style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
     }
 
     private val actualPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#22C55E")
-        strokeWidth = 5f
+        strokeWidth = 4f
         style = Paint.Style.STROKE
-        strokeJoin = Paint.Join.ROUND
     }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(30, 34, 197, 94)
         style = Paint.Style.FILL
     }
-
-    private val legendTargetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#38BDF8") }
-    private val legendActualPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22C55E") }
 
     private val targetPath = Path()
     private val actualPath = Path()
     private val fillPath = Path()
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        fillPaint.shader = LinearGradient(
-            0f, 45f, 0f, h.toFloat(),
-            Color.argb(80, 34, 197, 94),
-            Color.argb(0, 34, 197, 94),
-            Shader.TileMode.CLAMP
-        )
-    }
+    private val sqTgtPaint = Paint().apply { color = Color.parseColor("#38BDF8") }
+    private val sqActPaint = Paint().apply { color = Color.parseColor("#22C55E") }
 
     fun clear() {
         writeIndex = 0
@@ -105,32 +94,33 @@ class GraphView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.parseColor("#141923"))
+        canvas.drawColor(Color.parseColor("#12161D"))
 
-        val graphWidth = width.toFloat()
-        val graphHeight = height.toFloat()
-        val paddingLeft = 88f
-        val paddingRight = 16f
-        val paddingTop = 52f
-        val paddingBottom = 24f
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val padL = 78f
+        val padR = 12f
+        val padT = 48f
+        val padB = 20f
 
-        val drawWidth = (graphWidth - paddingLeft - paddingRight).coerceAtLeast(1f)
-        val drawHeight = (graphHeight - paddingTop - paddingBottom).coerceAtLeast(1f)
+        val drawW = (w - padL - padR).coerceAtLeast(1f)
+        val drawH = (h - padT - padB).coerceAtLeast(1f)
+        val bottomY = padT + drawH
 
         val gridLines = 4
         for (i in 0..gridLines) {
-            val y = paddingTop + (drawHeight / gridLines) * i
-            canvas.drawLine(paddingLeft, y, graphWidth - paddingRight, y, gridPaint)
+            val y = padT + (drawH / gridLines) * i
+            canvas.drawLine(padL, y, w - padR, y, gridPaint)
             val amps = maxAmps - (maxAmps / gridLines) * i
-            canvas.drawText(String.format(Locale.US, "%.1fA", amps), 10f, y + 9f, textPaint)
+            canvas.drawText(String.format(Locale.US, "%.1f", amps), 14f, y + 8f, axisTextPaint)
         }
 
-        // Легенда + живые цифры
-        canvas.drawCircle(paddingLeft + 12f, 24f, 7f, legendTargetPaint)
-        canvas.drawText(String.format(Locale.US, "Цель %.2fА", lastTgt), paddingLeft + 28f, 33f, valuePaint)
+        // Компактная легенда
+        canvas.drawRect(padL, 14f, padL + 16f, 30f, sqTgtPaint)
+        canvas.drawText(String.format(Locale.US, "TGT %.2fA", lastTgt), padL + 24f, 31f, valuePaint)
 
-        canvas.drawCircle(paddingLeft + 220f, 24f, 7f, legendActualPaint)
-        canvas.drawText(String.format(Locale.US, "Факт %.2fА", lastAct), paddingLeft + 236f, 33f, valuePaint)
+        canvas.drawRect(padL + 215f, 14f, padL + 231f, 30f, sqActPaint)
+        canvas.drawText(String.format(Locale.US, "ACT %.2fA", lastAct), padL + 239f, 31f, valuePaint)
 
         if (writeIndex < 2) return
 
@@ -138,28 +128,24 @@ class GraphView @JvmOverloads constructor(
         actualPath.reset()
         fillPath.reset()
 
-        val stepX = drawWidth / (maxPoints - 1)
-        val bottomY = paddingTop + drawHeight
-
+        val stepX = drawW / (maxPoints - 1)
         for (i in 0 until writeIndex) {
-            val x = paddingLeft + i * stepX
-            val targetY = bottomY - (targetHistory[i] / maxAmps) * drawHeight
-            val actualY = bottomY - (actualHistory[i] / maxAmps) * drawHeight
+            val x = padL + i * stepX
+            val ty = bottomY - (targetHistory[i] / maxAmps) * drawH
+            val ay = bottomY - (actualHistory[i] / maxAmps) * drawH
 
             if (i == 0) {
-                targetPath.moveTo(x, targetY)
-                actualPath.moveTo(x, actualY)
+                targetPath.moveTo(x, ty)
+                actualPath.moveTo(x, ay)
                 fillPath.moveTo(x, bottomY)
-                fillPath.lineTo(x, actualY)
+                fillPath.lineTo(x, ay)
             } else {
-                targetPath.lineTo(x, targetY)
-                actualPath.lineTo(x, actualY)
-                fillPath.lineTo(x, actualY)
+                targetPath.lineTo(x, ty)
+                actualPath.lineTo(x, ay)
+                fillPath.lineTo(x, ay)
             }
         }
-
-        val lastX = paddingLeft + (writeIndex - 1) * stepX
-        fillPath.lineTo(lastX, bottomY)
+        fillPath.lineTo(padL + (writeIndex - 1) * stepX, bottomY)
         fillPath.close()
 
         canvas.drawPath(fillPath, fillPaint)

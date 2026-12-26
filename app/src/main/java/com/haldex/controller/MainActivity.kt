@@ -22,14 +22,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.GestureDetector
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -67,10 +64,8 @@ class MainActivity : AppCompatActivity() {
     private var bluetoothGatt: BluetoothGatt? = null
     private var writeCharacteristic: BluetoothGattCharacteristic? = null
 
-    @Volatile
-    private var isConnected = false
-    @Volatile
-    private var isConnecting = false
+    @Volatile private var isConnected = false
+    @Volatile private var isConnecting = false
     private var isUiVisible = false
     private var manualDisconnect = false
 
@@ -84,16 +79,18 @@ class MainActivity : AppCompatActivity() {
     private var isFaultBlocked = false
     private var currentMode = 0
     private var currentScreenIndex = 0
-    private val totalScreens = 7
+    private var currentBenchMode = false
+    private var currentPumpHealth = 0
+    private var currentPumpDeltaMv = 0
 
     // Сниффер CAN
-    data class CanEntry(val id: String, val dlc: Int, val hexData: String, val count: Long, val updatedAt: Long)
+    data class CanEntry(val id: String, val dlc: Int, val hexData: String, val count: Long)
     private val canMap = LinkedHashMap<String, CanEntry>()
     private var snifferAutoRefresh = false
 
     private val snifferAutoRunnable = object : Runnable {
         override fun run() {
-            if (snifferAutoRefresh && isConnected && currentScreenIndex == 5) {
+            if (snifferAutoRefresh && isConnected && currentScreenIndex == 2) {
                 sendCommand("S", silent = true)
                 mainHandler.postDelayed(this, 1500L)
             }
@@ -111,7 +108,6 @@ class MainActivity : AppCompatActivity() {
     private var pMaxTempC = 105
     private var pPumpTempMvOff = 0
     private var paramsDirty = false
-
     private val paramValueViews = mutableListOf<() -> Unit>()
 
     private val autoReconnectRunnable = Runnable { startAutoConnectScan() }
@@ -123,69 +119,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var statusDot: View
-    private lateinit var tvStatus: TextView
-    private lateinit var tvChipCan: TextView
-    private lateinit var tvChipLock: TextView
-    private lateinit var tvChipTemp: TextView
-    private lateinit var tvChipCurrent: TextView
+    // Верхняя строка
+    private lateinit var btnConnect: MaterialButton
+    private lateinit var tvAlerts: TextView
 
+    // Вкладки (4 шт.)
     private lateinit var tabButtons: Array<MaterialButton>
-    private lateinit var carouselContainer: FrameLayout
-
+    private lateinit var pageInfo: View
     private lateinit var graphView: GraphView
-    private lateinit var pageWheels: View
-    private lateinit var pageTelemetry: View
-    private lateinit var pageDiagnostic: View
-    private lateinit var pageAwdSetup: View
     private lateinit var pageSniffer: View
     private lateinit var pageSettings: View
 
+    // Элементы вкладки ИНФО
+    private lateinit var tvSpeed: TextView
+    private lateinit var tvRpm: TextView
+    private lateinit var tvEngTemp: TextView
+    private lateinit var tvHaldexTemp: TextView
+    private lateinit var tvHaldexMv: TextView
+    private lateinit var tvPwm: TextView
+    private lateinit var tvSlip: TextView
+    private lateinit var pumpDot: View
+    private lateinit var tvPumpShort: TextView
+    private lateinit var tvPumpDelta: TextView
+    private lateinit var tvCurrentPair: TextView
+    private lateinit var tvPressure: TextView
     private lateinit var tvFl: TextView
     private lateinit var tvFr: TextView
     private lateinit var tvRl: TextView
     private lateinit var tvRr: TextView
-    private lateinit var tvWheelSlip: TextView
+    private lateinit var barGasFill: View
+    private lateinit var barGasEmpty: View
+    private lateinit var tvBarGas: TextView
+    private lateinit var barLockFill: View
+    private lateinit var barLockEmpty: View
+    private lateinit var tvBarLock: TextView
+    private lateinit var tvBrakeBox: TextView
 
-    private lateinit var tvCanSpeed: TextView
-    private lateinit var tvCanRpm: TextView
-    private lateinit var tvCanGas: TextView
-    private lateinit var tvCanSteer: TextView
-    private lateinit var tvCanBrake: TextView
-    private lateinit var tvCanPwm: TextView
-
-    private lateinit var tvDiagHydr: TextView
-    private lateinit var tvDiagCan: TextView
-    private lateinit var tvDiagOil: TextView
-    private lateinit var tvDiagPump: TextView
-    private lateinit var tvDiagCut: TextView
-    private lateinit var tvDiagCurrent: TextView
-
-    private lateinit var tvAwdLockValue: TextView
-    private lateinit var tvAwdPressure: TextView
-    private lateinit var tvAwdAmps: TextView
-
+    // Сниффер и Настройки
     private lateinit var tvSnifferCount: TextView
     private lateinit var tvSnifferList: TextView
     private lateinit var btnSnifferAuto: MaterialButton
-    private lateinit var snifferScroll: ScrollView
-
-    private lateinit var settingsScroll: ScrollView
     private lateinit var paramsContainer: LinearLayout
     private lateinit var btnParamsApply: MaterialButton
 
+    // Нижние кнопки
+    private lateinit var layoutAwdAdjust: View
     private lateinit var btnEco: MaterialButton
     private lateinit var btnAuto: MaterialButton
     private lateinit var btnAwd: MaterialButton
-    private lateinit var btnMinus: MaterialButton
-    private lateinit var btnPlus: MaterialButton
     private lateinit var btnPump: MaterialButton
     private lateinit var btnBench: MaterialButton
     private lateinit var btnReadOnly: MaterialButton
-    private lateinit var btnKill: MaterialButton
-    private lateinit var btnReset: MaterialButton
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -193,75 +178,82 @@ class MainActivity : AppCompatActivity() {
 
         bluetoothAdapter = getSystemService(BluetoothManager::class.java)?.adapter
 
-        statusDot = findViewById(R.id.statusDot)
-        tvStatus = findViewById(R.id.tvStatus)
-        tvChipCan = findViewById(R.id.tvChipCan)
-        tvChipLock = findViewById(R.id.tvChipLock)
-        tvChipTemp = findViewById(R.id.tvChipTemp)
-        tvChipCurrent = findViewById(R.id.tvChipCurrent)
+        btnConnect = findViewById(R.id.btnConnect)
+        tvAlerts = findViewById(R.id.tvAlerts)
 
         tabButtons = arrayOf(
+            findViewById(R.id.tabInfo),
             findViewById(R.id.tabGraph),
-            findViewById(R.id.tabWheels),
-            findViewById(R.id.tabTelemetry),
-            findViewById(R.id.tabDiag),
-            findViewById(R.id.tabAwd),
             findViewById(R.id.tabSniffer),
             findViewById(R.id.tabSettings)
         )
         tabButtons.forEachIndexed { idx, btn -> btn.setOnClickListener { switchScreen(idx) } }
 
-        carouselContainer = findViewById(R.id.carouselContainer)
+        pageInfo = findViewById(R.id.pageInfo)
         graphView = findViewById(R.id.graphView)
-        pageWheels = findViewById(R.id.pageWheels)
-        pageTelemetry = findViewById(R.id.pageTelemetry)
-        pageDiagnostic = findViewById(R.id.pageDiagnostic)
-        pageAwdSetup = findViewById(R.id.pageAwdSetup)
         pageSniffer = findViewById(R.id.pageSniffer)
         pageSettings = findViewById(R.id.pageSettings)
 
+        tvSpeed = findViewById(R.id.tvSpeed)
+        tvRpm = findViewById(R.id.tvRpm)
+        tvEngTemp = findViewById(R.id.tvEngTemp)
+        tvHaldexTemp = findViewById(R.id.tvHaldexTemp)
+        tvHaldexMv = findViewById(R.id.tvHaldexMv)
+        tvPwm = findViewById(R.id.tvPwm)
+        tvSlip = findViewById(R.id.tvSlip)
+        pumpDot = findViewById(R.id.pumpDot)
+        tvPumpShort = findViewById(R.id.tvPumpShort)
+        tvPumpDelta = findViewById(R.id.tvPumpDelta)
+        tvCurrentPair = findViewById(R.id.tvCurrentPair)
+        tvPressure = findViewById(R.id.tvPressure)
         tvFl = findViewById(R.id.tvFl)
         tvFr = findViewById(R.id.tvFr)
         tvRl = findViewById(R.id.tvRl)
         tvRr = findViewById(R.id.tvRr)
-        tvWheelSlip = findViewById(R.id.tvWheelSlip)
-
-        tvCanSpeed = findViewById(R.id.tvCanSpeed)
-        tvCanRpm = findViewById(R.id.tvCanRpm)
-        tvCanGas = findViewById(R.id.tvCanGas)
-        tvCanSteer = findViewById(R.id.tvCanSteer)
-        tvCanBrake = findViewById(R.id.tvCanBrake)
-        tvCanPwm = findViewById(R.id.tvCanPwm)
-
-        tvDiagHydr = findViewById(R.id.tvDiagHydr)
-        tvDiagCan = findViewById(R.id.tvDiagCan)
-        tvDiagOil = findViewById(R.id.tvDiagOil)
-        tvDiagPump = findViewById(R.id.tvDiagPump)
-        tvDiagCut = findViewById(R.id.tvDiagCut)
-        tvDiagCurrent = findViewById(R.id.tvDiagCurrent)
-
-        tvAwdLockValue = findViewById(R.id.tvAwdLockValue)
-        tvAwdPressure = findViewById(R.id.tvAwdPressure)
-        tvAwdAmps = findViewById(R.id.tvAwdAmps)
+        barGasFill = findViewById(R.id.barGasFill)
+        barGasEmpty = findViewById(R.id.barGasEmpty)
+        tvBarGas = findViewById(R.id.tvBarGas)
+        barLockFill = findViewById(R.id.barLockFill)
+        barLockEmpty = findViewById(R.id.barLockEmpty)
+        tvBarLock = findViewById(R.id.tvBarLock)
+        tvBrakeBox = findViewById(R.id.tvBrakeBox)
 
         tvSnifferCount = findViewById(R.id.tvSnifferCount)
         tvSnifferList = findViewById(R.id.tvSnifferList)
         btnSnifferAuto = findViewById(R.id.btnSnifferAuto)
-        snifferScroll = findViewById(R.id.snifferScroll)
-        snifferScroll.setOnTouchListener { v, _ ->
-            v.parent.requestDisallowInterceptTouchEvent(true)
-            false
-        }
-
-        settingsScroll = findViewById(R.id.settingsScroll)
         paramsContainer = findViewById(R.id.paramsContainer)
         btnParamsApply = findViewById(R.id.btnParamsApply)
-        settingsScroll.setOnTouchListener { v, _ ->
-            v.parent.requestDisallowInterceptTouchEvent(true)
-            false
-        }
+
+        layoutAwdAdjust = findViewById(R.id.layoutAwdAdjust)
+        btnEco = findViewById(R.id.btnEco)
+        btnAuto = findViewById(R.id.btnAuto)
+        btnAwd = findViewById(R.id.btnAwd)
+        btnPump = findViewById(R.id.btnPump)
+        btnBench = findViewById(R.id.btnBench)
+        btnReadOnly = findViewById(R.id.btnReadOnly)
 
         buildSettingsRows()
+
+        btnConnect.setOnClickListener {
+            manualDisconnect = false
+            cancelAutoReconnect()
+            checkPermissionsAndShowDevicePicker()
+        }
+
+        findViewById<Button>(R.id.btnSnifferRefresh).setOnClickListener { sendCommand("S") }
+        btnSnifferAuto.setOnClickListener {
+            snifferAutoRefresh = !snifferAutoRefresh
+            btnSnifferAuto.backgroundTintList = ColorStateList.valueOf(
+                Color.parseColor(if (snifferAutoRefresh) "#22C55E" else "#1A1F29")
+            )
+            btnSnifferAuto.setTextColor(Color.parseColor(if (snifferAutoRefresh) "#0A0C10" else "#CBD5E1"))
+            mainHandler.removeCallbacks(snifferAutoRunnable)
+            if (snifferAutoRefresh) mainHandler.post(snifferAutoRunnable)
+        }
+        findViewById<Button>(R.id.btnSnifferClear).setOnClickListener {
+            canMap.clear()
+            renderSnifferList()
+        }
 
         btnParamsApply.setOnClickListener {
             val cmd = String.format(
@@ -273,196 +265,149 @@ class MainActivity : AppCompatActivity() {
             sendCommand(cmd)
             paramsDirty = false
             updateApplyButtonState()
-            Toast.makeText(this, "Параметры сохранены в контроллер!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
         }
-
         findViewById<Button>(R.id.btnParamsDefault).setOnClickListener {
             sendCommand("\$DEF*\n")
             paramsDirty = false
             updateApplyButtonState()
-            Toast.makeText(this, "Сброс параметров на стандартные", Toast.LENGTH_SHORT).show()
         }
-
-        btnEco = findViewById(R.id.btnEco)
-        btnAuto = findViewById(R.id.btnAuto)
-        btnAwd = findViewById(R.id.btnAwd)
-        btnMinus = findViewById(R.id.btnMinus)
-        btnPlus = findViewById(R.id.btnPlus)
-        btnPump = findViewById(R.id.btnPump)
-        btnBench = findViewById(R.id.btnBench)
-        btnReadOnly = findViewById(R.id.btnReadOnly)
-        btnKill = findViewById(R.id.btnKill)
-        btnReset = findViewById(R.id.btnReset)
-
-        findViewById<Button>(R.id.btnConnect).setOnClickListener {
-            manualDisconnect = false
-            cancelAutoReconnect()
-            checkPermissionsAndShowDevicePicker()
-        }
-
-        findViewById<Button>(R.id.btnSnifferRefresh).setOnClickListener { sendCommand("S") }
-        btnSnifferAuto.setOnClickListener {
-            snifferAutoRefresh = !snifferAutoRefresh
-            updateSnifferAutoButton()
-            mainHandler.removeCallbacks(snifferAutoRunnable)
-            if (snifferAutoRefresh) mainHandler.post(snifferAutoRunnable)
-        }
-        findViewById<Button>(R.id.btnSnifferClear).setOnClickListener {
-            canMap.clear()
-            renderSnifferList()
-        }
-
-        setupSwipeDetector()
-        switchScreen(0)
 
         btnEco.setOnClickListener { sendCommand("E") }
         btnAuto.setOnClickListener {
-            if (isFaultBlocked) {
-                Toast.makeText(this, "Сначала сбросьте аварию!", Toast.LENGTH_SHORT).show()
-            } else {
-                sendCommand("A")
-            }
+            if (isFaultBlocked) Toast.makeText(this, "Сначала сбросьте ошибку", Toast.LENGTH_SHORT).show()
+            else sendCommand("A")
         }
         btnAwd.setOnClickListener { sendCommand("W") }
 
-        btnMinus.setOnClickListener {
-            if (currentMode != 2) sendCommand("W")
-            sendCommand("-")
-        }
-        btnPlus.setOnClickListener {
-            if (currentMode != 2) sendCommand("W")
-            sendCommand("+")
-        }
+        findViewById<Button>(R.id.btnMinus).setOnClickListener { sendCommand("-") }
+        findViewById<Button>(R.id.btnPlus).setOnClickListener { sendCommand("+") }
 
         btnPump.setOnClickListener { sendCommand("P") }
         btnBench.setOnClickListener { sendCommand("B") }
         btnReadOnly.setOnClickListener { sendCommand("C") }
-        btnReset.setOnClickListener { sendCommand("R") }
+        findViewById<Button>(R.id.btnReset).setOnClickListener { sendCommand("R") }
 
+        val btnKill: Button = findViewById(R.id.btnKill)
         btnKill.setOnClickListener {
-            Toast.makeText(this, "Удерживайте кнопку для EMERGENCY KILL!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Удерживайте для KILL", Toast.LENGTH_SHORT).show()
         }
         btnKill.setOnLongClickListener {
             sendCommand("K")
-            Toast.makeText(this, "EMERGENCY KILL активирован!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "KILL отправлен", Toast.LENGTH_SHORT).show()
             true
         }
+
+        switchScreen(0)
     }
 
-    // =============================================================
-    // ГЕНЕРАТОР СТРОК ВЛАДКИ "НАСТР."
-    // =============================================================
+    private fun setBar(fill: View, empty: View, pct: Int, fillHex: String) {
+        val clamped = pct.coerceIn(0, 100)
+        (fill.layoutParams as LinearLayout.LayoutParams).weight = clamped.toFloat()
+        (empty.layoutParams as LinearLayout.LayoutParams).weight = (100 - clamped).toFloat()
+        fill.setBackgroundColor(Color.parseColor(fillHex))
+        fill.requestLayout()
+        empty.requestLayout()
+    }
+
+    private fun setConnectBtnState(label: String, bgHex: String, strokeHex: String, textHex: String) {
+        btnConnect.text = label
+        btnConnect.backgroundTintList = ColorStateList.valueOf(Color.parseColor(bgHex))
+        btnConnect.strokeColor = ColorStateList.valueOf(Color.parseColor(strokeHex))
+        btnConnect.setTextColor(Color.parseColor(textHex))
+    }
+
     private fun buildSettingsRows() {
         paramsContainer.removeAllViews()
         paramValueViews.clear()
 
-        addStepperRow("Старт букса (AUTO/AWD)", "Разница осей начала зажима",
-            valueProvider = { String.format(Locale.US, "%.1f км/ч", pSlipStart) },
-            onStep = { dir ->
-                pSlipStart = (((pSlipStart + dir * 0.1f) * 10f).roundToInt() / 10f).coerceIn(0.3f, 3.0f)
+        addStepperRow("Старт букса", "Разница осей начала зажима",
+            { String.format(Locale.US, "%.1f км/ч", pSlipStart) },
+            { d ->
+                pSlipStart = (((pSlipStart + d * 0.1f) * 10f).roundToInt() / 10f).coerceIn(0.3f, 3.0f)
                 if (pSlipFull < pSlipStart + 0.5f) pSlipFull = (pSlipStart + 0.5f).coerceAtMost(6.0f)
-            }
-        )
-        addStepperRow("Полный букс (100%)", "Разница осей на 100% зажима",
-            valueProvider = { String.format(Locale.US, "%.1f км/ч", pSlipFull) },
-            onStep = { dir ->
-                pSlipFull = (((pSlipFull + dir * 0.2f) * 10f).roundToInt() / 10f).coerceIn(pSlipStart + 0.5f, 6.0f)
-            }
-        )
-        addStepperRow("Порог газа (на ходу)", "Преднатяг при скорости ≥ 20 км/ч",
-            valueProvider = { "$pGasStart%" },
-            onStep = { dir -> pGasStart = (pGasStart + dir * 5).coerceIn(15, 85) }
-        )
-        addStepperRow("Порог газа (старт)", "Преднатяг при скорости < 20 км/ч",
-            valueProvider = { "$pGasLaunch%" },
-            onStep = { dir -> pGasLaunch = (pGasLaunch + dir * 5).coerceIn(10, 60) }
-        )
-        addStepperRow("Удержание обгона", "Таймер резкого нажатия (0 = выкл)",
-            valueProvider = { "$pOvertakeMs мс" },
-            onStep = { dir -> pOvertakeMs = (pOvertakeMs + dir * 100).coerceIn(0, 3000) }
-        )
-        addStepperRow("Мин. ток (точка касания)", "Начальный ток соленоида N373",
-            valueProvider = { String.format(Locale.US, "%.2f А", pMinCurrentA) },
-            onStep = { dir ->
-                pMinCurrentA = (((pMinCurrentA + dir * 0.05f) * 100f).roundToInt() / 100f).coerceIn(0.15f, 0.65f)
+            })
+        addStepperRow("Полный букс", "Разница осей на 100%",
+            { String.format(Locale.US, "%.1f км/ч", pSlipFull) },
+            { d -> pSlipFull = (((pSlipFull + d * 0.2f) * 10f).roundToInt() / 10f).coerceIn(pSlipStart + 0.5f, 6.0f) })
+        addStepperRow("Газ (ход)", "Преднатяг при ≥ 20 км/ч",
+            { "$pGasStart%" },
+            { d -> pGasStart = (pGasStart + d * 5).coerceIn(15, 85) })
+        addStepperRow("Газ (старт)", "Преднатяг при < 20 км/ч",
+            { "$pGasLaunch%" },
+            { d -> pGasLaunch = (pGasLaunch + d * 5).coerceIn(10, 60) })
+        addStepperRow("Удержание обгона", "0 = отключено",
+            { "$pOvertakeMs мс" },
+            { d -> pOvertakeMs = (pOvertakeMs + d * 100).coerceIn(0, 3000) })
+        addStepperRow("Мин. ток", "Точка касания N373",
+            { String.format(Locale.US, "%.2f А", pMinCurrentA) },
+            { d ->
+                pMinCurrentA = (((pMinCurrentA + d * 0.05f) * 100f).roundToInt() / 100f).coerceIn(0.15f, 0.65f)
                 if (pMaxCurrentA < pMinCurrentA + 0.20f) pMaxCurrentA = (pMinCurrentA + 0.20f).coerceAtMost(1.60f)
-            }
-        )
-        addStepperRow("Макс. ток (100%)", "Предельный ток соленоида N373",
-            valueProvider = { String.format(Locale.US, "%.2f А", pMaxCurrentA) },
-            onStep = { dir ->
-                pMaxCurrentA = (((pMaxCurrentA + dir * 0.05f) * 100f).roundToInt() / 100f).coerceIn(pMinCurrentA + 0.20f, 1.60f)
-            }
-        )
-        addStepperRow("Отсечка перегрева", "Макс. температура масла Haldex",
-            valueProvider = { "$pMaxTempC °C" },
-            onStep = { dir -> pMaxTempC = (pMaxTempC + dir * 5).coerceIn(85, 125) }
-        )
-        addStepperRow("Сдвиг G437 от насоса", "Компенсация общей массы T8c Пин 2",
-            valueProvider = { "$pPumpTempMvOff мВ" },
-            onStep = { dir -> pPumpTempMvOff = (pPumpTempMvOff + dir * 10).coerceIn(-300, 400) }
-        )
+            })
+        addStepperRow("Макс. ток", "Ток 100% блокировки",
+            { String.format(Locale.US, "%.2f А", pMaxCurrentA) },
+            { d -> pMaxCurrentA = (((pMaxCurrentA + d * 0.05f) * 100f).roundToInt() / 100f).coerceIn(pMinCurrentA + 0.20f, 1.60f) })
+        addStepperRow("Перегрев масла", "Порог отключения",
+            { "$pMaxTempC °C" },
+            { d -> pMaxTempC = (pMaxTempC + d * 5).coerceIn(85, 125) })
+        addStepperRow("Сдвиг G437", "Компенсация массы насоса",
+            { "$pPumpTempMvOff мВ" },
+            { d -> pPumpTempMvOff = (pPumpTempMvOff + d * 10).coerceIn(-300, 400) })
     }
 
-    private fun addStepperRow(
-        title: String,
-        subtitle: String,
-        valueProvider: () -> String,
-        onStep: (Int) -> Unit
-    ) {
+    private fun addStepperRow(title: String, sub: String, valueProvider: () -> String, onStep: (Int) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#1B2230"))
-            setPadding(16, 10, 12, 10)
+            setBackgroundColor(Color.parseColor("#1A1F29"))
+            setPadding(16, 12, 10, 12)
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            lp.setMargins(0, 0, 0, 8)
+            lp.setMargins(0, 0, 0, 6)
             layoutParams = lp
         }
 
-        val textCol = LinearLayout(this).apply {
+        val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val tvTitle = TextView(this).apply {
+        col.addView(TextView(this).apply {
             text = title
             setTextColor(Color.parseColor("#F1F5F9"))
-            textSize = 12.5f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
-        }
-        val tvSub = TextView(this).apply {
-            text = subtitle
-            setTextColor(Color.parseColor("#7D889E"))
+        })
+        col.addView(TextView(this).apply {
+            text = sub
+            setTextColor(Color.parseColor("#6E7787"))
             textSize = 10.5f
-        }
-        textCol.addView(tvTitle)
-        textCol.addView(tvSub)
+        })
 
         val tvVal = TextView(this).apply {
             text = valueProvider()
             setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            minWidth = 135
+            minWidth = 140
         }
 
-        fun makeStepBtn(label: String, dir: Int): MaterialButton {
+        fun stepBtn(label: String, dir: Int): MaterialButton {
             return MaterialButton(this).apply {
                 text = label
                 setTextColor(Color.parseColor("#F1F5F9"))
-                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#232B3B"))
-                cornerRadius = 12
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#262C36"))
+                cornerRadius = 0
                 insetTop = 0
                 insetBottom = 0
                 minWidth = 0
                 minimumWidth = 0
-                textSize = 14f
-                setPadding(22, 0, 22, 0)
-                layoutParams = LinearLayout.LayoutParams(82, 74)
+                textSize = 15f
+                layoutParams = LinearLayout.LayoutParams(82, 76)
                 setOnClickListener {
                     onStep(dir)
                     refreshAllParamViews()
@@ -472,21 +417,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val btnDec = makeStepBtn("−", -1)
-        val btnInc = makeStepBtn("+", +1)
-
-        row.addView(textCol)
-        row.addView(btnDec)
+        row.addView(col)
+        row.addView(stepBtn("−", -1))
         row.addView(tvVal)
-        row.addView(btnInc)
+        row.addView(stepBtn("+", +1))
         paramsContainer.addView(row)
-
         paramValueViews.add { tvVal.text = valueProvider() }
     }
 
-    private fun refreshAllParamViews() {
-        paramValueViews.forEach { it.invoke() }
-    }
+    private fun refreshAllParamViews() = paramValueViews.forEach { it.invoke() }
 
     private fun updateApplyButtonState() {
         if (paramsDirty) {
@@ -501,9 +440,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         isUiVisible = true
-        if (!isConnected && !isConnecting && !manualDisconnect) {
-            scheduleAutoReconnect(300L)
-        }
+        if (!isConnected && !isConnecting && !manualDisconnect) scheduleAutoReconnect(300L)
     }
 
     override fun onStop() {
@@ -515,125 +452,70 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchScreen(index: Int) {
         currentScreenIndex = index
-
         tabButtons.forEachIndexed { i, btn ->
             val active = (i == index)
             btn.backgroundTintList = ColorStateList.valueOf(
-                Color.parseColor(if (active) "#38BDF8" else "#1B2230")
+                Color.parseColor(if (active) "#38BDF8" else "#12161D")
             )
-            btn.setTextColor(Color.parseColor(if (active) "#0B0E14" else "#94A3B8"))
+            btn.setTextColor(Color.parseColor(if (active) "#0A0C10" else "#94A3B8"))
         }
 
-        graphView.visibility = if (index == 0) View.VISIBLE else View.GONE
-        pageWheels.visibility = if (index == 1) View.VISIBLE else View.GONE
-        pageTelemetry.visibility = if (index == 2) View.VISIBLE else View.GONE
-        pageDiagnostic.visibility = if (index == 3) View.VISIBLE else View.GONE
-        pageAwdSetup.visibility = if (index == 4) View.VISIBLE else View.GONE
-        pageSniffer.visibility = if (index == 5) View.VISIBLE else View.GONE
-        pageSettings.visibility = if (index == 6) View.VISIBLE else View.GONE
+        pageInfo.visibility = if (index == 0) View.VISIBLE else View.GONE
+        graphView.visibility = if (index == 1) View.VISIBLE else View.GONE
+        pageSniffer.visibility = if (index == 2) View.VISIBLE else View.GONE
+        pageSettings.visibility = if (index == 3) View.VISIBLE else View.GONE
 
         mainHandler.removeCallbacks(snifferAutoRunnable)
-        if (index == 5 && isConnected) {
+        if (index == 2 && isConnected) {
             sendCommand("S", silent = true)
-            if (snifferAutoRefresh) {
-                mainHandler.postDelayed(snifferAutoRunnable, 1500L)
-            }
+            if (snifferAutoRefresh) mainHandler.postDelayed(snifferAutoRunnable, 1500L)
         }
-        if (index == 6 && isConnected && !paramsDirty) {
+        if (index == 3 && isConnected && !paramsDirty) {
             sendCommand("?", silent = true)
-        }
-    }
-
-    private fun updateSnifferAutoButton() {
-        btnSnifferAuto.backgroundTintList = ColorStateList.valueOf(
-            Color.parseColor(if (snifferAutoRefresh) "#22C55E" else "#1B2230")
-        )
-        btnSnifferAuto.setTextColor(Color.parseColor(if (snifferAutoRefresh) "#0B0E14" else "#F1F5F9"))
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupSwipeDetector() {
-        val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (e1 == null) return false
-                val diffX = e2.x - e1.x
-                if (abs(diffX) > 90 && abs(velocityX) > 120) {
-                    if (diffX < 0) {
-                        switchScreen((currentScreenIndex + 1) % totalScreens)
-                    } else {
-                        switchScreen((currentScreenIndex - 1 + totalScreens) % totalScreens)
-                    }
-                    return true
-                }
-                return false
-            }
-        })
-
-        carouselContainer.setOnTouchListener { v, event ->
-            v.parent.requestDisallowInterceptTouchEvent(true)
-            gestureDetector.onTouchEvent(event)
-            true
         }
     }
 
     private fun requiredBlePermissions(): List<String> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listOf(
-                android.Manifest.permission.BLUETOOTH_CONNECT,
-                android.Manifest.permission.BLUETOOTH_SCAN
-            )
+            listOf(android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_SCAN)
         } else {
-            listOf(
-                android.Manifest.permission.BLUETOOTH,
-                android.Manifest.permission.BLUETOOTH_ADMIN,
-                android.Manifest.permission.ACCESS_FINE_LOCATION
-            )
+            listOf(android.Manifest.permission.BLUETOOTH, android.Manifest.permission.BLUETOOTH_ADMIN, android.Manifest.permission.ACCESS_FINE_LOCATION)
         }
     }
 
-    private fun hasBlePermissions(): Boolean {
-        return requiredBlePermissions().all {
-            ActivityCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-        }
+    private fun hasBlePermissions(): Boolean = requiredBlePermissions().all {
+        ActivityCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun checkPermissionsAndShowDevicePicker() {
         val needed = requiredBlePermissions().filter {
             ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
-        } else {
-            showBleDeviceScannerDialog()
-        }
+        if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
+        else showBleDeviceScannerDialog()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 101 && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             showBleDeviceScannerDialog()
-        } else {
-            Toast.makeText(this, "Разрешите доступ к Bluetooth!", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun scheduleAutoReconnect(delayMs: Long) {
         if (!isUiVisible || manualDisconnect || isConnected || isConnecting) return
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lastAddr = prefs.getString(KEY_LAST_ADDR, null) ?: return
-
-        val adapter = bluetoothAdapter
-        if (adapter == null || !adapter.isEnabled || !hasBlePermissions()) return
+        if (prefs.getString(KEY_LAST_ADDR, null) == null) return
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled || !hasBlePermissions()) return
 
         mainHandler.removeCallbacks(autoReconnectRunnable)
         mainHandler.postDelayed(autoReconnectRunnable, delayMs)
-
-        val lastName = prefs.getString(KEY_LAST_NAME, lastAddr)
         runOnUiThread {
             if (!isConnected && !isConnecting) {
-                setStatusUi("Поиск $lastName...", "#F59E0B")
+                setConnectBtnState("Поиск...", "#2B210B", "#F59E0B", "#F59E0B")
+                tvAlerts.text = "SEARCH"
+                tvAlerts.setTextColor(Color.parseColor("#F59E0B"))
             }
         }
     }
@@ -648,14 +530,10 @@ class MainActivity : AppCompatActivity() {
         if (!isUiVisible || manualDisconnect || isConnected || isConnecting) return
         val adapter = bluetoothAdapter ?: return
         if (!adapter.isEnabled || !hasBlePermissions()) return
-
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lastAddr = prefs.getString(KEY_LAST_ADDR, null) ?: return
-        val lastName = prefs.getString(KEY_LAST_NAME, lastAddr) ?: lastAddr
+        val lastAddr = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_LAST_ADDR, null) ?: return
 
         stopBleScan()
         bleScanner = adapter.bluetoothLeScanner ?: return
-
         var found = false
         val scanCb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -667,33 +545,20 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { connectToBleDevice(dev) }
                 }
             }
-
             override fun onScanFailed(errorCode: Int) {
                 isScanning = false
                 activeScanCallback = null
                 scheduleAutoReconnect(4000L)
             }
         }
-
         activeScanCallback = scanCb
         isScanning = true
-        runOnUiThread {
-            if (!isConnected && !isConnecting) {
-                setStatusUi("Автопоиск $lastName...", "#F59E0B")
-            }
-        }
-
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .build()
-        bleScanner?.startScan(null, settings, scanCb)
+        bleScanner?.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
 
         mainHandler.postDelayed({
             if (isScanning && activeScanCallback === scanCb) {
                 stopBleScan()
-                if (!isConnected && !isConnecting && !manualDisconnect && isUiVisible) {
-                    scheduleAutoReconnect(1500L)
-                }
+                if (!isConnected && !isConnecting && !manualDisconnect && isUiVisible) scheduleAutoReconnect(1500L)
             }
         }, 3500L)
     }
@@ -702,7 +567,7 @@ class MainActivity : AppCompatActivity() {
     private fun showBleDeviceScannerDialog() {
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
-            Toast.makeText(this, "Включите Bluetooth на телефоне!", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Включите Bluetooth", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -726,28 +591,23 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Отмена") { _, _ ->
                 stopBleScan()
-                if (!isConnected && !isConnecting && !manualDisconnect) {
-                    scheduleAutoReconnect(1000L)
-                }
+                if (!isConnected && !isConnecting && !manualDisconnect) scheduleAutoReconnect(1000L)
             }
             .setOnDismissListener { stopBleScan() }
 
         if (isConnected || isConnecting) {
-            builder.setNeutralButton("Отключиться") { _, _ ->
+            builder.setNeutralButton("Отключить") { _, _ ->
                 stopBleScan()
                 disconnect(userInitiated = true)
             }
         }
-
         builder.create().show()
 
         bleScanner = adapter.bluetoothLeScanner
         val scanCallback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val dev = result.device ?: return
-                val devName = dev.name ?: result.scanRecord?.deviceName
-                if (devName.isNullOrBlank()) return
-
+                val devName = dev.name ?: result.scanRecord?.deviceName ?: return
                 if (seenAddresses.add(dev.address)) {
                     runOnUiThread {
                         foundDevices.add(dev)
@@ -757,52 +617,32 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
         activeScanCallback = scanCallback
         isScanning = true
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .build()
-        bleScanner?.startScan(null, settings, scanCallback)
-
-        mainHandler.postDelayed({
-            if (isScanning && activeScanCallback === scanCallback) {
-                stopBleScan()
-            }
-        }, 10_000L)
+        bleScanner?.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCallback)
+        mainHandler.postDelayed({ if (isScanning && activeScanCallback === scanCallback) stopBleScan() }, 10_000L)
     }
 
     @SuppressLint("MissingPermission")
     private fun stopBleScan() {
         if (isScanning) {
             isScanning = false
-            activeScanCallback?.let { cb ->
-                try { bleScanner?.stopScan(cb) } catch (_: Exception) {}
-            }
+            activeScanCallback?.let { try { bleScanner?.stopScan(it) } catch (_: Exception) {} }
             activeScanCallback = null
         }
-    }
-
-    private fun setStatusUi(text: String, hexColor: String) {
-        tvStatus.text = text
-        statusDot.setBackgroundColor(Color.parseColor(hexColor))
     }
 
     @SuppressLint("MissingPermission")
     private fun connectToBleDevice(device: BluetoothDevice) {
         disconnect(userInitiated = false)
-
         manualDisconnect = false
         isConnecting = true
         synchronized(rxLock) { rxBuffer.setLength(0) }
         mainHandler.post { graphView.clear() }
-
-        val devName = device.name ?: device.address
-        setStatusUi("Подключение к $devName...", "#F59E0B")
+        setConnectBtnState("Коннект...", "#2B210B", "#F59E0B", "#F59E0B")
 
         mainHandler.removeCallbacks(connectTimeoutRunnable)
         mainHandler.postDelayed(connectTimeoutRunnable, 8000L)
-
         bluetoothGatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -810,26 +650,22 @@ class MainActivity : AppCompatActivity() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                runOnUiThread { setStatusUi("Запрос MTU...", "#F59E0B") }
-                if (!gatt.requestMtu(256)) {
-                    gatt.discoverServices()
-                }
+                if (!gatt.requestMtu(256)) gatt.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 mainHandler.removeCallbacks(connectTimeoutRunnable)
                 val wasManual = manualDisconnect
                 disconnect(userInitiated = wasManual)
                 runOnUiThread {
-                    setStatusUi(if (wasManual) "Отключено" else "Связь потеряна", "#EF4444")
+                    setConnectBtnState("BLE", "#1A1F29", "#38BDF8", "#38BDF8")
+                    tvAlerts.text = if (wasManual) "OFF" else "NO CONN"
+                    tvAlerts.setTextColor(Color.parseColor("#EF4444"))
                 }
-                if (!wasManual) {
-                    scheduleAutoReconnect(2000L)
-                }
+                if (!wasManual) scheduleAutoReconnect(2000L)
             }
         }
 
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            runOnUiThread { setStatusUi("Поиск каналов (MTU $mtu)...", "#F59E0B") }
             gatt.discoverServices()
         }
 
@@ -844,59 +680,46 @@ class MainActivity : AppCompatActivity() {
             var notifyChar: BluetoothGattCharacteristic? = null
             var writeChar: BluetoothGattCharacteristic? = null
 
-            val nusService = gatt.getService(nusServiceUuid)
-            if (nusService != null) {
-                writeChar = nusService.getCharacteristic(nusRxUuid)
-                notifyChar = nusService.getCharacteristic(nusTxUuid)
+            val nus = gatt.getService(nusServiceUuid)
+            if (nus != null) {
+                writeChar = nus.getCharacteristic(nusRxUuid)
+                notifyChar = nus.getCharacteristic(nusTxUuid)
             }
 
             if (notifyChar == null || writeChar == null) {
                 for (service in gatt.services) {
                     val sUuid = service.uuid.toString().lowercase()
                     if (sUuid.startsWith("00001800") || sUuid.startsWith("00001801") || sUuid.startsWith("0000180a")) continue
-
                     for (ch in service.characteristics) {
-                        val props = ch.properties
+                        val p = ch.properties
                         if (writeChar == null && (ch.uuid == ffe1Uuid || ch.uuid == nusRxUuid ||
-                                    (props and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) ||
-                                    (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0))) {
-                            writeChar = ch
-                        }
-                        if (notifyChar == null && ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) ||
-                                    (props and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0))) {
-                            notifyChar = ch
-                        }
+                                    (p and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) ||
+                                    (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0))) writeChar = ch
+                        if (notifyChar == null && ((p and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) ||
+                                    (p and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0))) notifyChar = ch
                     }
                 }
             }
 
             writeCharacteristic = writeChar
-
             if (notifyChar != null && writeChar != null) {
                 gatt.setCharacteristicNotification(notifyChar, true)
-                val descriptor = notifyChar.getDescriptor(cccdUuid)
-                if (descriptor != null) {
+                val desc = notifyChar.getDescriptor(cccdUuid)
+                if (desc != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                        gatt.writeDescriptor(desc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
                     } else {
                         @Suppress("DEPRECATION")
-                        descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        desc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                         @Suppress("DEPRECATION")
-                        gatt.writeDescriptor(descriptor)
+                        gatt.writeDescriptor(desc)
                     }
-                } else {
-                    markReady(gatt)
-                }
-            } else {
-                runOnUiThread { setStatusUi("Не найден UART канал", "#EF4444") }
-                disconnect(userInitiated = false)
-            }
+                } else markReady(gatt)
+            } else disconnect(userInitiated = false)
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                markReady(gatt)
-            }
+            if (status == BluetoothGatt.GATT_SUCCESS) markReady(gatt)
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
@@ -929,36 +752,28 @@ class MainActivity : AppCompatActivity() {
             .putString(KEY_LAST_NAME, devName)
             .apply()
 
-        runOnUiThread { setStatusUi("Подключено: $devName", "#22C55E") }
+        runOnUiThread { setConnectBtnState(devName, "#16A34A", "#22C55E", "#052E16") }
         sendCommand("T", silent = true)
     }
 
     private fun handleIncomingBytes(bytes: ByteArray) {
         val str = String(bytes, Charsets.UTF_8)
-        val readyLines = mutableListOf<String>()
-
+        val lines = mutableListOf<String>()
         synchronized(rxLock) {
             rxBuffer.append(str)
-            if (rxBuffer.length > 2048) {
-                rxBuffer.setLength(0)
-                return
-            }
+            if (rxBuffer.length > 2048) { rxBuffer.setLength(0); return }
             while (true) {
-                val nlIdx = rxBuffer.indexOf("\n")
-                if (nlIdx == -1) break
-                val line = rxBuffer.substring(0, nlIdx).trim()
-                rxBuffer.delete(0, nlIdx + 1)
-                if (line.isNotEmpty()) readyLines.add(line)
+                val idx = rxBuffer.indexOf("\n")
+                if (idx == -1) break
+                val l = rxBuffer.substring(0, idx).trim()
+                rxBuffer.delete(0, idx + 1)
+                if (l.isNotEmpty()) lines.add(l)
             }
         }
-
-        for (line in readyLines) {
-            parseTelemetry(line)
-        }
+        lines.forEach { parseTelemetry(it) }
     }
 
     private fun parseTelemetry(line: String) {
-        // 0. Синхронизация параметров алгоритма ($PAR,...)
         if (line.startsWith("\$PAR,") && line.endsWith("*")) {
             val d = line.removePrefix("\$PAR,").removeSuffix("*").split(",")
             if (d.size >= 9) {
@@ -982,38 +797,36 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // 1. Настройки контроллера ($CFG,...)
         if (line.startsWith("\$CFG,") && line.endsWith("*")) {
             val d = line.removePrefix("\$CFG,").removeSuffix("*").split(",")
             if (d.size >= 3) {
                 runOnUiThread {
                     try {
                         val canRo = d[0].toInt() == 1
-                        val bench = d[1].toInt() == 1
+                        currentBenchMode = d[1].toInt() == 1
                         val customLock = d[2].toInt()
 
+                        if (d.size >= 5) {
+                            currentPumpHealth = d[3].toInt()
+                            currentPumpDeltaMv = d[4].toInt()
+                            updatePumpIndicator()
+                        }
+
                         if (canRo) {
-                            btnReadOnly.text = "CAN: ЧТЕНИЕ"
+                            btnReadOnly.text = "CAN RX"
                             btnReadOnly.setTextColor(Color.parseColor("#38BDF8"))
                             btnReadOnly.strokeColor = ColorStateList.valueOf(Color.parseColor("#38BDF8"))
-                            btnReadOnly.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#141923"))
+                            btnReadOnly.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#12161D"))
                         } else {
-                            btnReadOnly.text = "CAN: TX 0x2C0"
-                            btnReadOnly.setTextColor(Color.parseColor("#0B0E14"))
+                            btnReadOnly.text = "CAN TX 2C0"
+                            btnReadOnly.setTextColor(Color.parseColor("#0A0C10"))
                             btnReadOnly.strokeColor = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
                             btnReadOnly.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
                         }
 
-                        if (bench) {
-                            btnBench.text = "Стенд: ВКЛ"
-                            btnBench.setTextColor(Color.parseColor("#0B0E14"))
-                            btnBench.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
-                        } else {
-                            btnBench.text = "Стенд"
-                            btnBench.setTextColor(Color.parseColor("#94A3B8"))
-                            btnBench.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#141923"))
-                        }
-
+                        btnBench.text = if (currentBenchMode) "СТЕНД ВКЛ" else "Стенд"
+                        btnBench.setTextColor(Color.parseColor(if (currentBenchMode) "#0A0C10" else "#94A3B8"))
+                        btnBench.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (currentBenchMode) "#F59E0B" else "#12161D"))
                         btnAwd.text = if (currentMode == 2) "AWD $customLock%" else "AWD"
                     } catch (_: Exception) {}
                 }
@@ -1021,12 +834,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // 2. Пакет CAN-сниффера ($CAN,...)
         if (line == "\$CAN_EMPTY*") {
-            runOnUiThread {
-                canMap.clear()
-                renderSnifferList()
-            }
+            runOnUiThread { canMap.clear(); renderSnifferList() }
             return
         }
         if (line.startsWith("\$CAN,") && line.endsWith("*")) {
@@ -1034,15 +843,8 @@ class MainActivity : AppCompatActivity() {
             if (d.size >= 4) {
                 runOnUiThread {
                     try {
-                        val idHex = d[0]
-                        val dlc = d[1].toInt()
-                        val dataHex = d[2].chunked(2).joinToString(" ")
-                        val cnt = d[3].toLong()
-                        canMap[idHex] = CanEntry(idHex, dlc, dataHex, cnt, System.currentTimeMillis())
-                        while (canMap.size > 50) {
-                            val firstKey = canMap.keys.firstOrNull() ?: break
-                            canMap.remove(firstKey)
-                        }
+                        canMap[d[0]] = CanEntry(d[0], d[1].toInt(), d[2].chunked(2).joinToString(" "), d[3].toLong())
+                        while (canMap.size > 50) canMap.remove(canMap.keys.first())
                         renderSnifferList()
                     } catch (_: Exception) {}
                 }
@@ -1050,18 +852,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // 3. График
         if (line.startsWith("Tgt_A:")) {
             try {
-                val parts = line.split(",")
-                val tgt = parts[0].removePrefix("Tgt_A:").toFloat()
-                val act = parts[1].removePrefix("Act_A:").toFloat()
-                runOnUiThread { graphView.addPoints(tgt, act) }
+                val p = line.split(",")
+                runOnUiThread { graphView.addPoints(p[0].removePrefix("Tgt_A:").toFloat(), p[1].removePrefix("Act_A:").toFloat()) }
             } catch (_: Exception) {}
             return
         }
 
-        // 4. Основная телеметрия ($HDX,...)
         if (!line.startsWith("\$HDX,") || !line.endsWith("*")) return
         val d = line.removePrefix("\$HDX,").removeSuffix("*").split(",")
         if (d.size < 21) return
@@ -1069,140 +867,171 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             try {
                 currentMode = d[0].toInt()
-                val targetLock = d[1].toInt()
-                val measuredCurrentA = d[2].toFloat()
-                val targetCurrentA = d[3].toFloat()
-                val currentTempC = d[4].toInt()
+                val lockPct = d[1].toInt()
+                val actA = d[2].toFloat()
+                val tgtA = d[3].toFloat()
+                val haldexTempC = d[4].toInt()
                 val tempMv = d[5].toInt()
-                val vehicleSpeed = d[6].toInt()
-                val engineRPM = d[7].toInt()
-                val pedalPercent = d[8].toInt()
-                val slipDiff = d[9].toFloat()
-                val engineTempC = d[10].toFloat()
+                val speed = d[6].toInt()
+                val rpm = d[7].toInt()
+                val gasPct = d[8].toInt()
+                val slip = d[9].toFloat()
+                val engTemp = d[10].toFloat().roundToInt()
                 val isBraking = d[11].toInt() == 1
-                val isPumpActive = d[12].toInt() == 1
-
-                val flSpeed = d[13].toFloat()
-                val frSpeed = d[14].toFloat()
-                val rlSpeed = d[15].toFloat()
-                val rrSpeed = d[16].toFloat()
-
+                val isPumpOn = d[12].toInt() == 1
+                val fl = d[13].toFloat()
+                val fr = d[14].toFloat()
+                val rl = d[15].toFloat()
+                val rr = d[16].toFloat()
                 val hydrFault = d[17].toInt() == 1
                 val canOnline = d[18].toInt() == 1
                 val emergencyCut = d[19].toInt() == 1
-                val currentPWM = d[20].toInt()
+                val pwm = d[20].toInt()
 
                 isFaultBlocked = (emergencyCut || hydrFault)
 
-                // Верхние 4 чипа
-                tvChipCan.text = if (canOnline) "CAN: OK" else "CAN: OFF"
-                tvChipCan.setTextColor(Color.parseColor(if (canOnline) "#22C55E" else "#EF4444"))
+                // Верхняя строка: показываем ТОЛЬКО проблемы (и СТЕНД)
+                val alerts = mutableListOf<String>()
+                if (!canOnline) alerts.add("NO CAN")
+                if (emergencyCut) alerts.add("KILL")
+                if (hydrFault) alerts.add("ГИДР!")
+                if (currentPumpHealth == 3) alerts.add("НАСОС!")
+                if (haldexTempC > pMaxTempC - 10) alerts.add("${haldexTempC}°!")
+                if (currentBenchMode) alerts.add("СТЕНД")
 
-                tvChipLock.text = "Сжат: $targetLock%"
-                tvChipLock.setTextColor(
-                    Color.parseColor(
-                        when {
-                            targetLock > 60 -> "#F59E0B"
-                            targetLock > 0 -> "#38BDF8"
-                            else -> "#94A3B8"
-                        }
-                    )
-                )
+                if (alerts.isEmpty()) {
+                    tvAlerts.text = "OK"
+                    tvAlerts.setTextColor(Color.parseColor("#22C55E"))
+                } else {
+                    tvAlerts.text = alerts.joinToString(" · ")
+                    tvAlerts.setTextColor(Color.parseColor(if (alerts.size == 1 && alerts[0] == "СТЕНД") "#F59E0B" else "#EF4444"))
+                }
 
-                tvChipTemp.text = "Масло: ${currentTempC}°"
-                tvChipTemp.setTextColor(Color.parseColor(if (currentTempC > pMaxTempC - 10) "#EF4444" else "#CBD5E1"))
+                // Строка А: авто (только значения + ед. изм.)
+                tvSpeed.text = "$speed км/ч"
+                tvRpm.text = "$rpm rpm"
+                tvEngTemp.text = "$engTemp °C"
 
-                tvChipCurrent.text = String.format(Locale.US, "Ток: %.2fА", measuredCurrentA)
+                // Строка Б: Haldex
+                tvHaldexTemp.text = "$haldexTempC °C"
+                tvHaldexTemp.setTextColor(Color.parseColor(if (haldexTempC > pMaxTempC - 10) "#EF4444" else "#F1F5F9"))
+                tvHaldexMv.text = "$tempMv мВ"
+                tvPwm.text = "$pwm"
+                tvSlip.text = String.format(Locale.US, "%+.1f", slip)
+                tvSlip.setTextColor(Color.parseColor(if (abs(slip) > pSlipStart) "#F59E0B" else "#22C55E"))
 
-                graphView.addPoints(targetCurrentA, measuredCurrentA)
+                if (currentPumpHealth == 0 && isPumpOn) {
+                    pumpDot.setBackgroundColor(Color.parseColor("#22C55E"))
+                    tvPumpShort.textColorState(true)
+                    tvPumpDelta.text = "ON"
+                }
 
-                tvFl.text = String.format(Locale.US, "%.1f км/ч", flSpeed)
-                tvFr.text = String.format(Locale.US, "%.1f км/ч", frSpeed)
-                tvRl.text = String.format(Locale.US, "%.1f км/ч", rlSpeed)
-                tvRr.text = String.format(Locale.US, "%.1f км/ч", rrSpeed)
-                tvWheelSlip.text = String.format(Locale.US, "РАЗНИЦА ОСЕЙ: %+.1f км/ч", slipDiff)
-                tvWheelSlip.setTextColor(Color.parseColor(if (abs(slipDiff) > pSlipStart) "#F59E0B" else "#22C55E"))
+                // Строка В: ток и давление
+                tvCurrentPair.text = String.format(Locale.US, "%.2f / %.2f A", actA, tgtA)
+                tvPressure.text = String.format(Locale.US, "%.1f bar", (lockPct / 100.0) * 35.0)
 
-                tvCanSpeed.text = "$vehicleSpeed км/ч"
-                tvCanRpm.text = "$engineRPM RPM"
-                tvCanGas.text = "$pedalPercent%"
-                tvCanSteer.text = String.format(Locale.US, "%.0f °C", engineTempC)
-                tvCanBrake.text = if (isBraking) "НАЖАТ" else "ОТПУЩЕН"
-                tvCanBrake.setTextColor(Color.parseColor(if (isBraking) "#EF4444" else "#22C55E"))
-                tvCanPwm.text = "$currentPWM / 255"
+                // Строка Г: 4 колеса
+                tvFl.text = String.format(Locale.US, "FL %.1f", fl)
+                tvFr.text = String.format(Locale.US, "FR %.1f", fr)
+                tvRl.text = String.format(Locale.US, "RL %.1f", rl)
+                tvRr.text = String.format(Locale.US, "RR %.1f", rr)
 
-                tvDiagHydr.text = if (hydrFault) "Гидравлика: АВАРИЯ ДАВЛЕНИЯ" else "Гидравлика: OK"
-                tvDiagHydr.setTextColor(Color.parseColor(if (hydrFault) "#EF4444" else "#22C55E"))
+                // Строка Д: полоски газа, блокировки и индикатор тормоза
+                setBar(barGasFill, barGasEmpty, gasPct, "#2563EB")
+                tvBarGas.text = "ГАЗ $gasPct%"
 
-                tvDiagCan.text = if (canOnline) "CAN-шина: ONLINE" else "CAN-шина: НЕТ ДАННЫХ"
-                tvDiagCan.setTextColor(Color.parseColor(if (canOnline) "#22C55E" else "#EF4444"))
+                val lockColor = when {
+                    lockPct > 60 -> "#F59E0B"
+                    lockPct > 0 -> "#22C55E"
+                    else -> "#1A1F29"
+                }
+                setBar(barLockFill, barLockEmpty, lockPct, lockColor)
+                tvBarLock.text = "БЛОК $lockPct%"
 
-                tvDiagOil.text = "Масло Haldex: $currentTempC °C ($tempMv мВ)"
-                tvDiagPump.text = if (isPumpActive) "Насос V181: ВКЛ" else "Насос V181: ВЫКЛ"
-                tvDiagCut.text = if (emergencyCut) "Отсечки: EMERGENCY CUT" else "Отсечки: НЕТ"
-                tvDiagCurrent.text = String.format(Locale.US, "Ток: %.2f А (Цель: %.2f А)", measuredCurrentA, targetCurrentA)
+                if (isBraking) {
+                    tvBrakeBox.setBackgroundColor(Color.parseColor("#DC2626"))
+                    tvBrakeBox.setTextColor(Color.WHITE)
+                } else {
+                    tvBrakeBox.setBackgroundColor(Color.parseColor("#1A1F29"))
+                    tvBrakeBox.setTextColor(Color.parseColor("#475569"))
+                }
 
-                tvAwdLockValue.text = "$targetLock%"
-                tvAwdPressure.text = String.format(Locale.US, "Давление ~%.1f bar", (targetLock / 100.0) * 35.0)
-                tvAwdAmps.text = String.format(Locale.US, "Цель: %.2f А", targetCurrentA)
+                // График
+                graphView.addPoints(tgtA, actA)
 
-                btnEco.backgroundTintList = ColorStateList.valueOf(
-                    Color.parseColor(if (currentMode == 0) "#22C55E" else "#1B2230")
-                )
-                btnEco.setTextColor(Color.parseColor(if (currentMode == 0) "#0B0E14" else "#94A3B8"))
+                // Кнопки -5% / +5% видны ТОЛЬКО в режиме AWD
+                layoutAwdAdjust.visibility = if (currentMode == 2) View.VISIBLE else View.GONE
+
+                // Подсветка режимов
+                btnEco.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (currentMode == 0) "#22C55E" else "#12161D"))
+                btnEco.setTextColor(Color.parseColor(if (currentMode == 0) "#0A0C10" else "#94A3B8"))
 
                 if (isFaultBlocked) {
-                    btnAuto.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#11151E"))
-                    btnAuto.setTextColor(Color.parseColor("#475569"))
+                    btnAuto.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#0F1218"))
+                    btnAuto.setTextColor(Color.parseColor("#3E4654"))
                 } else {
-                    btnAuto.backgroundTintList = ColorStateList.valueOf(
-                        Color.parseColor(if (currentMode == 1) "#38BDF8" else "#1B2230")
-                    )
-                    btnAuto.setTextColor(Color.parseColor(if (currentMode == 1) "#0B0E14" else "#94A3B8"))
+                    btnAuto.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (currentMode == 1) "#38BDF8" else "#12161D"))
+                    btnAuto.setTextColor(Color.parseColor(if (currentMode == 1) "#0A0C10" else "#94A3B8"))
                 }
 
-                btnAwd.backgroundTintList = ColorStateList.valueOf(
-                    Color.parseColor(if (currentMode == 2) "#F59E0B" else "#1B2230")
-                )
-                btnAwd.setTextColor(Color.parseColor(if (currentMode == 2) "#0B0E14" else "#94A3B8"))
+                btnAwd.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (currentMode == 2) "#F59E0B" else "#12161D"))
+                btnAwd.setTextColor(Color.parseColor(if (currentMode == 2) "#0A0C10" else "#94A3B8"))
 
-                if (isPumpActive) {
-                    btnPump.text = "Насос: ВКЛ"
-                    btnPump.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
-                    btnPump.strokeColor = ColorStateList.valueOf(Color.parseColor("#22C55E"))
-                    btnPump.setTextColor(Color.parseColor("#0B0E14"))
-                } else {
-                    btnPump.text = "Насос: ВЫКЛ"
-                    btnPump.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#141923"))
-                    btnPump.strokeColor = ColorStateList.valueOf(Color.parseColor("#232B3B"))
-                    btnPump.setTextColor(Color.parseColor("#94A3B8"))
-                }
+                btnPump.text = if (isPumpOn) "Насос ВКЛ" else "Насос ВЫКЛ"
+                btnPump.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (isPumpOn) "#22C55E" else "#12161D"))
+                btnPump.setTextColor(Color.parseColor(if (isPumpOn) "#0A0C10" else "#94A3B8"))
             } catch (_: Exception) {}
         }
     }
 
+    private fun TextView.textColorState(active: Boolean) {
+        setTextColor(Color.parseColor(if (active) "#22C55E" else "#94A3B8"))
+    }
+
+    private fun updatePumpIndicator() {
+        when (currentPumpHealth) {
+            0 -> {
+                pumpDot.setBackgroundColor(Color.parseColor("#475569"))
+                tvPumpShort.setTextColor(Color.parseColor("#94A3B8"))
+                tvPumpDelta.text = "OFF"
+            }
+            1 -> {
+                pumpDot.setBackgroundColor(Color.parseColor("#F59E0B"))
+                tvPumpShort.setTextColor(Color.parseColor("#F59E0B"))
+                tvPumpDelta.text = "CHK..."
+            }
+            2 -> {
+                pumpDot.setBackgroundColor(Color.parseColor("#22C55E"))
+                tvPumpShort.setTextColor(Color.parseColor("#22C55E"))
+                tvPumpDelta.text = "+${currentPumpDeltaMv} мВ"
+            }
+            3 -> {
+                pumpDot.setBackgroundColor(Color.parseColor("#EF4444"))
+                tvPumpShort.setTextColor(Color.parseColor("#EF4444"))
+                tvPumpDelta.text = "NO CURR"
+            }
+        }
+    }
+
     private fun renderSnifferList() {
-        tvSnifferCount.text = "Уникальных ID: ${canMap.size} / 50"
+        tvSnifferCount.text = "ID: ${canMap.size}/50"
         if (canMap.isEmpty()) {
-            tvSnifferList.text = "Буфер пуст. Нажмите «Обновить» при включённом зажигании."
+            tvSnifferList.text = "Буфер пуст. Нажмите «Обновить» при вкл. зажигании."
             return
         }
-        val sorted = canMap.values.sortedBy { it.id }
         val sb = StringBuilder()
-        for (e in sorted) {
-            sb.append(String.format(Locale.US, "0x%-4s [%d]  %-23s  #%d\n", e.id, e.dlc, e.hexData, e.count))
+        canMap.values.sortedBy { it.id }.forEach { e ->
+            sb.append(String.format(Locale.US, "0x%-4s [%d] %-23s #%d\n", e.id, e.dlc, e.hexData, e.count))
         }
         tvSnifferList.text = sb.toString().trimEnd()
     }
 
     private fun sendCommand(cmd: String, silent: Boolean = false) {
         if (!isConnected || writeCharacteristic == null || bluetoothGatt == null) {
-            if (!silent) Toast.makeText(this, "Нет связи с модулем!", Toast.LENGTH_SHORT).show()
+            if (!silent) Toast.makeText(this, "Нет связи", Toast.LENGTH_SHORT).show()
             return
         }
-        synchronized(writeLock) {
-            writeQueue.addLast(cmd.toByteArray(Charsets.UTF_8))
-        }
+        synchronized(writeLock) { writeQueue.addLast(cmd.toByteArray(Charsets.UTF_8)) }
         processWriteQueue()
     }
 
@@ -1214,34 +1043,25 @@ class MainActivity : AppCompatActivity() {
             bytes = writeQueue.removeFirst()
             isWriting = true
         }
-
         val ch = writeCharacteristic
         val gatt = bluetoothGatt
         if (!isConnected || ch == null || gatt == null) {
             synchronized(writeLock) { isWriting = false }
             return
         }
-
-        val writeType = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
-            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        } else {
-            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        }
-
-        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeCharacteristic(ch, bytes, writeType) == BluetoothGatt.GATT_SUCCESS
+        val type = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(ch, bytes, type) == BluetoothGatt.GATT_SUCCESS
         } else {
             @Suppress("DEPRECATION")
             ch.value = bytes
             @Suppress("DEPRECATION")
-            ch.writeType = writeType
+            ch.writeType = type
             @Suppress("DEPRECATION")
             gatt.writeCharacteristic(ch)
         }
-
-        if (!started) {
-            synchronized(writeLock) { isWriting = false }
-        }
+        if (!ok) synchronized(writeLock) { isWriting = false }
     }
 
     @SuppressLint("MissingPermission")
@@ -1253,19 +1073,17 @@ class MainActivity : AppCompatActivity() {
         isConnected = false
         isConnecting = false
         writeCharacteristic = null
-        synchronized(writeLock) {
-            writeQueue.clear()
-            isWriting = false
-        }
-        synchronized(rxLock) {
-            rxBuffer.setLength(0)
-        }
+        synchronized(writeLock) { writeQueue.clear(); isWriting = false }
+        synchronized(rxLock) { rxBuffer.setLength(0) }
         try { bluetoothGatt?.disconnect() } catch (_: Exception) {}
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         bluetoothGatt = null
-
         if (userInitiated) {
-            runOnUiThread { setStatusUi("Отключено", "#94A3B8") }
+            runOnUiThread {
+                setConnectBtnState("BLE", "#1A1F29", "#38BDF8", "#38BDF8")
+                tvAlerts.text = "OFF"
+                tvAlerts.setTextColor(Color.parseColor("#94A3B8"))
+            }
         }
     }
 

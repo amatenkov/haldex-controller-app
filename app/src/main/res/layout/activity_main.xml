@@ -1,33 +1,554 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0E14"
-    android:fillViewport="true">
+    android:background="#0A0C10"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="8dp">
 
+    <!-- 1. ВЕРХНЯЯ СТРОКА: Кнопка устройства + аномалии систем -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp">
+        android:layout_height="40dp"
+        android:background="#12161D"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
 
-        <!-- Верхняя шапка статуса -->
-        <com.google.android.material.card.MaterialCardView
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnConnect"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="88dp"
+            android:paddingHorizontal="10dp"
+            android:text="BLE"
+            android:textAllCaps="false"
+            android:textColor="#38BDF8"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="#1A1F29"
+            app:cornerRadius="0dp"
+            app:strokeColor="#38BDF8"
+            app:strokeWidth="1dp" />
+
+        <TextView
+            android:id="@+id/tvAlerts"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:gravity="end|center_vertical"
+            android:maxLines="1"
+            android:text="NO CONN"
+            android:textColor="#EF4444"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 2. 4 ВКЛАДКИ НА ВСЮ ШИРИНУ -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabInfo"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="ИНФО"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:cornerRadius="0dp"
+            app:strokeColor="#262C36"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabGraph"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="ГРАФИК"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:cornerRadius="0dp"
+            app:strokeColor="#262C36"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabSniffer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="ПАКЕТЫ"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:cornerRadius="0dp"
+            app:strokeColor="#262C36"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabSettings"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="НАСТР."
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:cornerRadius="0dp"
+            app:strokeColor="#262C36"
+            app:strokeWidth="1dp" />
+    </LinearLayout>
+
+    <!-- 3. КОНТЕНТ (РАСТЯНУТ НА ВСЮ СВОБОДНУЮ ВЫСОТУ) -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        app:cardBackgroundColor="#12161D"
+        app:cardCornerRadius="0dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#262C36"
+        app:strokeWidth="1dp">
+
+        <FrameLayout
+            android:id="@+id/contentContainer"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:cardBackgroundColor="#141923"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:strokeColor="#232B3B"
-            app:strokeWidth="1dp">
+            android:layout_height="match_parent"
+            android:padding="8dp">
 
+            <!-- ВКЛАДКА 0: ИНФО (ВСЯ ТЕЛЕМЕТРИЯ) -->
             <LinearLayout
+                android:id="@+id/pageInfo"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <!-- Строка А: Авто (только значения и единицы) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="6dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="0 км/ч"
+                        android:textColor="#F1F5F9"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRpm"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.15"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="0 rpm"
+                        android:textColor="#F1F5F9"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvEngTemp"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.85"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="-- °C"
+                        android:textColor="#CBD5E1"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Строка Б: Haldex (темп., ШИМ, разница осей, насос) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="6dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvHaldexTemp"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="-- °C"
+                            android:textColor="#F1F5F9"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHaldexMv"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0 мВ"
+                            android:textColor="#6E7787"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvPwm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0"
+                            android:textColor="#38BDF8"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="PWM/255"
+                            android:textColor="#6E7787"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvSlip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="+0.0"
+                            android:textColor="#22C55E"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="Δ км/ч"
+                            android:textColor="#6E7787"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/pumpDot"
+                                android:layout_width="10dp"
+                                android:layout_height="10dp"
+                                android:layout_marginEnd="5dp"
+                                android:background="#475569" />
+
+                            <TextView
+                                android:id="@+id/tvPumpShort"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:text="V181"
+                                android:textColor="#94A3B8"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvPumpDelta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="OFF"
+                            android:textColor="#6E7787"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Строка В: Ток соленоида и расчётное давление -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvCurrentPair"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.3"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="0.00 / 0.00 A"
+                        android:textColor="#38BDF8"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPressure"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.7"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="0.0 bar"
+                        android:textColor="#F59E0B"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Строка Г: Скорость по 4 колёсам -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvFl"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="FL 0.0"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvFr"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="FR 0.0"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRl"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="RL 0.0"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRr"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="RR 0.0"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Строка Д: Полоска газа | Полоска блокировки | Индикатор тормоза -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:orientation="horizontal">
+
+                    <!-- Полоска газа -->
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.2"
+                        android:background="#1A1F29">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/barGasFill"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="0"
+                                android:background="#2563EB" />
+
+                            <View
+                                android:id="@+id/barGasEmpty"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="100" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvBarGas"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="ГАЗ 0%"
+                            android:textColor="#F8FAFC"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <!-- Полоска блокировки муфты -->
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1.2"
+                        android:background="#1A1F29">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/barLockFill"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="0"
+                                android:background="#F59E0B" />
+
+                            <View
+                                android:id="@+id/barLockEmpty"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="100" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvBarLock"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:text="БЛОК 0%"
+                            android:textColor="#F8FAFC"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <!-- Индикатор тормоза / ручника -->
+                    <TextView
+                        android:id="@+id/tvBrakeBox"
+                        android:layout_width="74dp"
+                        android:layout_height="match_parent"
+                        android:background="#1A1F29"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:text="ТОРМ"
+                        android:textColor="#475569"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- ВКЛАДКА 1: ГРАФИК -->
+            <com.haldex.controller.GraphView
+                android:id="@+id/graphView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <!-- ВКЛАДКА 2: ПАКЕТЫ CAN (50 ID) -->
+            <LinearLayout
+                android:id="@+id/pageSniffer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="10dp">
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -35,629 +556,175 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <View
-                        android:id="@+id/statusDot"
-                        android:layout_width="10dp"
-                        android:layout_height="10dp"
-                        android:layout_marginEnd="8dp"
-                        android:background="#EF4444" />
-
                     <TextView
-                        android:id="@+id/tvStatus"
+                        android:id="@+id/tvSnifferCount"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Ожидание подключения..."
-                        android:textColor="#F1F5F9"
-                        android:textSize="14sp"
+                        android:fontFamily="monospace"
+                        android:text="ID: 0/50"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnConnect"
+                        android:id="@+id/btnSnifferRefresh"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="4dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="14dp"
-                        android:text="BLE"
-                        android:textColor="#0B0E14"
-                        android:textSize="12sp"
+                        android:paddingHorizontal="10dp"
+                        android:text="Обновить"
+                        android:textAllCaps="false"
+                        android:textColor="#0A0C10"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         app:backgroundTint="#38BDF8"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="0dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSnifferAuto"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="Авто"
+                        android:textAllCaps="false"
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp"
+                        app:backgroundTint="#1A1F29"
+                        app:cornerRadius="0dp"
+                        app:strokeColor="#262C36"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSnifferClear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="Очист."
+                        android:textAllCaps="false"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        app:backgroundTint="#1A1F29"
+                        app:cornerRadius="0dp"
+                        app:strokeColor="#262C36"
+                        app:strokeWidth="1dp" />
                 </LinearLayout>
 
-                <!-- 4 главных чипа в верхней строке -->
+                <ScrollView
+                    android:id="@+id/snifferScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_weight="1"
+                    android:background="#0A0C10"
+                    android:padding="6dp">
+
+                    <TextView
+                        android:id="@+id/tvSnifferList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:lineSpacingExtra="2dp"
+                        android:text="Нажмите «Обновить» для чтения CAN..."
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp" />
+                </ScrollView>
+            </LinearLayout>
+
+            <!-- ВКЛАДКА 3: НАСТРОЙКИ -->
+            <LinearLayout
+                android:id="@+id/pageSettings"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <ScrollView
+                    android:id="@+id/settingsScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <LinearLayout
+                        android:id="@+id/paramsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/tvChipCan"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnParamsApply"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="38dp"
                         android:layout_marginEnd="4dp"
-                        android:layout_weight="0.85"
-                        android:background="#1B2230"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:paddingVertical="5dp"
-                        android:text="CAN: OFF"
-                        android:textColor="#EF4444"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:layout_weight="1.5"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Сохранить в блок"
+                        android:textAllCaps="false"
+                        android:textColor="#0A0C10"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#22C55E"
+                        app:cornerRadius="0dp" />
 
-                    <TextView
-                        android:id="@+id/tvChipLock"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnParamsDefault"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1.0"
-                        android:background="#1B2230"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:paddingVertical="5dp"
-                        android:text="Сжат: 0%"
-                        android:textColor="#94A3B8"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvChipTemp"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1.05"
-                        android:background="#1B2230"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:paddingVertical="5dp"
-                        android:text="Масло: --°"
-                        android:textColor="#CBD5E1"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvChipCurrent"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1.05"
-                        android:background="#1B2230"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:paddingVertical="5dp"
-                        android:text="Ток: 0.00А"
-                        android:textColor="#38BDF8"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Вкладки-табы -->
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabGraph"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="График"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabWheels"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Колёса"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabTelemetry"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="CAN"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabDiag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Диагн."
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabAwd"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="AWD"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabSniffer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Пакеты"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabSettings"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Настр."
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    app:cornerRadius="17dp" />
-            </LinearLayout>
-        </HorizontalScrollView>
-
-        <!-- Основная карточка контента -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="275dp"
-            android:layout_marginTop="8dp"
-            app:cardBackgroundColor="#141923"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            app:strokeColor="#232B3B"
-            app:strokeWidth="1dp">
-
-            <FrameLayout
-                android:id="@+id/carouselContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="10dp">
-
-                <!-- 0: График -->
-                <com.haldex.controller.GraphView
-                    android:id="@+id/graphView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-
-                <!-- 1: Колёса -->
-                <LinearLayout
-                    android:id="@+id/pageWheels"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="#1B2230"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ПЕРЕД ЛЕВ (FL)" android:textColor="#7D889E" android:textSize="11sp" />
-                            <TextView android:id="@+id/tvFl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0.0 км/ч" android:textColor="#F1F5F9" android:textSize="19sp" android:textStyle="bold" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="#1B2230"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ПЕРЕД ПРАВ (FR)" android:textColor="#7D889E" android:textSize="11sp" />
-                            <TextView android:id="@+id/tvFr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0.0 км/ч" android:textColor="#F1F5F9" android:textSize="19sp" android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="#1B2230"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ЗАД ЛЕВ (RL)" android:textColor="#7D889E" android:textSize="11sp" />
-                            <TextView android:id="@+id/tvRl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0.0 км/ч" android:textColor="#F1F5F9" android:textSize="19sp" android:textStyle="bold" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_margin="4dp"
-                            android:layout_weight="1"
-                            android:background="#1B2230"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ЗАД ПРАВ (RR)" android:textColor="#7D889E" android:textSize="11sp" />
-                            <TextView android:id="@+id/tvRr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0.0 км/ч" android:textColor="#F1F5F9" android:textSize="19sp" android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/tvWheelSlip"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:background="#0B0E14"
-                        android:gravity="center"
-                        android:padding="10dp"
-                        android:text="РАЗНИЦА ОСЕЙ: +0.0 км/ч"
-                        android:textColor="#22C55E"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- 2: CAN Телеметрия -->
-                <LinearLayout
-                    android:id="@+id/pageTelemetry"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="СКОРОСТЬ" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanSpeed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 км/ч" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ОБОРОТЫ" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanRpm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 RPM" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ПЕДАЛЬ ГАЗА" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanGas" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0%" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ТЕМП. ДВС" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanSteer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 °C" android:textColor="#F1F5F9" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ТОРМОЗ" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanBrake" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ОТПУЩЕН" android:textColor="#22C55E" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_margin="4dp" android:layout_weight="1" android:background="#1B2230" android:orientation="vertical" android:padding="8dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ШИМ N373" android:textColor="#7D889E" android:textSize="10sp" />
-                            <TextView android:id="@+id/tvCanPwm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 / 255" android:textColor="#38BDF8" android:textSize="16sp" android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- 3: Диагностика -->
-                <LinearLayout
-                    android:id="@+id/pageDiagnostic"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <TextView android:id="@+id/tvDiagHydr" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="Гидравлика: OK" android:textColor="#22C55E" android:textSize="14sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/tvDiagCan" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="CAN-шина: ONLINE" android:textColor="#22C55E" android:textSize="14sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/tvDiagOil" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="Масло Haldex: 0 °C (0 мВ)" android:textColor="#F1F5F9" android:textSize="14sp" />
-                    <TextView android:id="@+id/tvDiagPump" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="Насос V181: ВЫКЛ" android:textColor="#94A3B8" android:textSize="14sp" />
-                    <TextView android:id="@+id/tvDiagCut" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="Отсечки: НЕТ" android:textColor="#F1F5F9" android:textSize="14sp" />
-                    <TextView android:id="@+id/tvDiagCurrent" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:text="Ток: 0.00 А (Цель: 0.00 А)" android:textColor="#38BDF8" android:textSize="14sp" android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- 4: Настройка AWD -->
-                <LinearLayout
-                    android:id="@+id/pageAwdSetup"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ТЕКУЩАЯ БЛОКИРОВКА" android:textColor="#7D889E" android:textSize="12sp" />
-                    <TextView android:id="@+id/tvAwdLockValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0%" android:textColor="#F59E0B" android:textSize="52sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/tvAwdPressure" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Давление ~0.0 bar" android:textColor="#F1F5F9" android:textSize="15sp" />
-                    <TextView android:id="@+id/tvAwdAmps" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Цель: 0.00 А" android:textColor="#38BDF8" android:textSize="15sp" />
-                </LinearLayout>
-
-                <!-- 5: Сниффер CAN -->
-                <LinearLayout
-                    android:id="@+id/pageSniffer"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvSnifferCount"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="ID: 0 / 50"
-                            android:textColor="#94A3B8"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSnifferRefresh"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="6dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:text="Обновить"
-                            android:textAllCaps="false"
-                            android:textColor="#0B0E14"
-                            android:textSize="11sp"
-                            app:backgroundTint="#38BDF8"
-                            app:cornerRadius="8dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSnifferAuto"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="6dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:text="Авто"
-                            android:textAllCaps="false"
-                            android:textColor="#F1F5F9"
-                            android:textSize="11sp"
-                            app:backgroundTint="#1B2230"
-                            app:cornerRadius="8dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSnifferClear"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:text="Очист."
-                            android:textAllCaps="false"
-                            android:textColor="#94A3B8"
-                            android:textSize="11sp"
-                            app:backgroundTint="#1B2230"
-                            app:cornerRadius="8dp" />
-                    </LinearLayout>
-
-                    <ScrollView
-                        android:id="@+id/snifferScroll"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_height="38dp"
                         android:layout_weight="1"
-                        android:background="#0B0E14"
-                        android:padding="6dp">
-
-                        <TextView
-                            android:id="@+id/tvSnifferList"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
-                            android:lineSpacingExtra="2dp"
-                            android:text="Нажмите «Обновить» для чтения буфера CAN..."
-                            android:textColor="#CBD5E1"
-                            android:textSize="11sp" />
-                    </ScrollView>
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="По умолч."
+                        android:textAllCaps="false"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        app:backgroundTint="#1A1F29"
+                        app:cornerRadius="0dp"
+                        app:strokeColor="#262C36"
+                        app:strokeWidth="1dp" />
                 </LinearLayout>
-
-                <!-- 6: Настройки параметров алгоритма -->
-                <LinearLayout
-                    android:id="@+id/pageSettings"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <ScrollView
-                        android:id="@+id/settingsScroll"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1">
-
-                        <LinearLayout
-                            android:id="@+id/paramsContainer"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </ScrollView>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnParamsApply"
-                            android:layout_width="0dp"
-                            android:layout_height="36dp"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1.5"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:text="Сохранить в блок"
-                            android:textAllCaps="false"
-                            android:textColor="#0B0E14"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            app:backgroundTint="#22C55E"
-                            app:cornerRadius="8dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnParamsDefault"
-                            android:layout_width="0dp"
-                            android:layout_height="36dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:text="По умолч."
-                            android:textAllCaps="false"
-                            android:textColor="#94A3B8"
-                            android:textSize="12sp"
-                            app:backgroundTint="#1B2230"
-                            app:cornerRadius="8dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-            </FrameLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Сегментированный переключатель режимов -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="#141923"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:strokeColor="#232B3B"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnEco"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="ECO"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#1B2230"
-                    app:cornerRadius="10dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAuto"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="AUTO"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#1B2230"
-                    app:cornerRadius="10dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAwd"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="AWD"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#1B2230"
-                    app:cornerRadius="10dp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
 
-        <!-- Регулировка AWD (-5% / +5%) -->
+    <!-- 4. НИЖНИЙ БЛОК УПРАВЛЕНИЯ (ПРИЖАТ К НИЗУ) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical">
+
+        <!-- Регулировка AWD (СКРЫТА, пока не выбран режим AWD!) -->
         <LinearLayout
+            android:id="@+id/layoutAwdAdjust"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:layout_height="44dp"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMinus"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -665,15 +732,15 @@
                 android:textColor="#F1F5F9"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
-                app:strokeColor="#232B3B"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#F59E0B"
                 app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlus"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -681,42 +748,96 @@
                 android:textColor="#F1F5F9"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
-                app:strokeColor="#232B3B"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#F59E0B"
                 app:strokeWidth="1dp" />
         </LinearLayout>
 
-        <!-- Тумблеры: Насос, Стенд, CAN Только чтение -->
+        <!-- ECO | AUTO | AWD -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_height="52dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEco"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="ECO"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAuto"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="AUTO"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAwd"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="AWD"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
+
+        <!-- Насос | Стенд | CAN RX/TX -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPump"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1.2"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1.1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="Насос: ВЫКЛ"
+                android:text="Насос"
                 android:textAllCaps="false"
                 android:textColor="#94A3B8"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
-                app:strokeColor="#232B3B"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
                 app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBench"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="2dp"
                 android:layout_weight="0.9"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -725,57 +846,57 @@
                 android:textColor="#94A3B8"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
-                app:strokeColor="#232B3B"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
                 app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReadOnly"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1.2"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="CAN: ЧТЕНИЕ"
+                android:text="CAN RX"
                 android:textAllCaps="false"
                 android:textColor="#38BDF8"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
                 app:strokeColor="#38BDF8"
                 app:strokeWidth="1dp" />
         </LinearLayout>
 
-        <!-- Сброс и Безопасный KILL -->
+        <!-- Сброс | KILL -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReset"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="2dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="Сброс ошибок"
-                android:textAllCaps="false"
+                android:text="СБРОС"
                 android:textColor="#94A3B8"
                 android:textSize="12sp"
-                app:backgroundTint="#141923"
-                app:cornerRadius="12dp"
-                app:strokeColor="#232B3B"
+                android:textStyle="bold"
+                app:backgroundTint="#12161D"
+                app:cornerRadius="0dp"
+                app:strokeColor="#262C36"
                 app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnKill"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -784,11 +905,10 @@
                 android:textColor="#EF4444"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                app:backgroundTint="#1F1215"
-                app:cornerRadius="12dp"
+                app:backgroundTint="#1F1013"
+                app:cornerRadius="0dp"
                 app:strokeColor="#EF4444"
                 app:strokeWidth="1dp" />
         </LinearLayout>
-
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
