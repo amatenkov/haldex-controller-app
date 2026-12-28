@@ -1008,9 +1008,8 @@ class MainActivity : AppCompatActivity() {
             3 -> {
                 pumpDot.setBackgroundColor(Color.parseColor("#EF4444"))
                 tvPumpShort.setTextColor(Color.parseColor("#EF4444"))
-                tvPumpDelta.text = "NO CURR"
+                tvPumpDelta.text = "${if (currentPumpDeltaMv >= 0) "+" else ""}${currentPumpDeltaMv} мВ"
             }
-        }
     }
 
     private fun renderSnifferList() {
