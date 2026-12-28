@@ -1010,6 +1010,7 @@ class MainActivity : AppCompatActivity() {
                 tvPumpShort.setTextColor(Color.parseColor("#EF4444"))
                 tvPumpDelta.text = "${if (currentPumpDeltaMv >= 0) "+" else ""}${currentPumpDeltaMv} мВ"
             }
+        }
     }
 
     private fun renderSnifferList() {
